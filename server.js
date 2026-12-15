@@ -237,15 +237,20 @@ const publicView = a => ({
   diagnosis: a.diagnosis || null, history: (a.history || []).slice(-30).map(h => ({ t: h.t, ok: h.ok })),
 });
 
+const SESSION_DAYS = 180;
+const sign = exp => crypto.createHmac('sha256', ADMIN_PASSWORD).update('session:' + exp).digest('hex');
+function makeSession() { const exp = Date.now() + SESSION_DAYS * 86400_000; return exp + '.' + sign(exp); }
 function authOk(req) {
-  const h = req.headers.authorization || '';
-  if (!h.startsWith('Basic ')) return false;
-  const given = Buffer.from(h.slice(6), 'base64').toString('utf8');
-  const pass = given.slice(given.indexOf(':') + 1);
-  const a = crypto.createHash('sha256').update(pass).digest();
+  const m = (req.headers.cookie || '').match(/(?:^|;\s*)rv_session=(\d+)\.([0-9a-f]{64})/);
+  if (!m || Number(m[1]) < Date.now()) return false;
+  return crypto.timingSafeEqual(Buffer.from(sign(m[1])), Buffer.from(m[2]));
+}
+function passwordOk(pass) {
+  const a = crypto.createHash('sha256').update(String(pass)).digest();
   const b = crypto.createHash('sha256').update(ADMIN_PASSWORD).digest();
   return crypto.timingSafeEqual(a, b);
 }
+const cookieFlags = req => 'Path=/; HttpOnly; SameSite=Strict' + (req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '');
 const failedLogins = new Map(); // limitation anti force brute
 function tooManyFailures(ip) {
   const f = failedLogins.get(ip);
@@ -283,14 +288,31 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, apps: apps.length, uptimeSec: Math.round(process.uptime()) });
     }
 
-    const ip = req.socket.remoteAddress || '?';
-    if (tooManyFailures(ip)) return send(res, 429, { error: 'Trop de tentatives, réessayez plus tard' });
-    if (!authOk(req)) {
-      const f = failedLogins.get(ip) || { count: 0, last: 0 };
-      if (req.headers.authorization) { f.count++; f.last = Date.now(); failedLogins.set(ip, f); }
-      return send(res, 401, 'Authentification requise', 'text/plain; charset=utf-8', { 'WWW-Authenticate': 'Basic realm="Reveilleur", charset="UTF-8"' });
+    const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
+
+    if (p === '/login' && req.method === 'GET') {
+      return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'login.html')), 'text/html; charset=utf-8');
     }
-    failedLogins.delete(ip);
+    if (p === '/login' && req.method === 'POST') {
+      if (tooManyFailures(ip)) return send(res, 429, { error: 'Trop de tentatives, réessayez dans 15 minutes' });
+      const b = await readJson(req);
+      if (!passwordOk(b.password)) {
+        const f = failedLogins.get(ip) || { count: 0, last: 0 };
+        f.count++; f.last = Date.now(); failedLogins.set(ip, f);
+        return send(res, 401, { error: 'Mot de passe incorrect' });
+      }
+      failedLogins.delete(ip);
+      return send(res, 200, { ok: true }, 'application/json; charset=utf-8',
+        { 'Set-Cookie': `rv_session=${makeSession()}; Max-Age=${SESSION_DAYS * 86400}; ${cookieFlags(req)}` });
+    }
+    if (p === '/logout' && req.method === 'POST') {
+      return send(res, 200, { ok: true }, 'application/json; charset=utf-8', { 'Set-Cookie': `rv_session=; Max-Age=0; ${cookieFlags(req)}` });
+    }
+
+    if (!authOk(req)) {
+      if (p.startsWith('/api/')) return send(res, 401, { error: 'Session expirée' });
+      return send(res, 302, '', 'text/plain; charset=utf-8', { Location: '/login' });
+    }
 
     if (req.method === 'GET' && (p === '/' || p === '/index.html')) {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8');

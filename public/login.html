@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Réveilleur — Connexion</title>
+<style>
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0f1419;color:#e6edf3;font:15px system-ui,sans-serif}
+form{background:#1a212b;border:1px solid #2a3441;border-radius:14px;padding:24px;width:min(340px,92vw);display:grid;gap:12px}
+h1{margin:0;font-size:20px}p{margin:0;color:#8b98a8;font-size:13px}
+input,button{font:inherit;border-radius:8px;padding:11px;border:1px solid #2a3441;background:#0f1419;color:inherit}
+button{background:#58a6ff;color:#04121f;border:0;font-weight:600;cursor:pointer}.e{color:#f85149;font-size:13px;min-height:18px}
+</style></head><body>
+<form id="f"><h1>⏰ Réveilleur</h1><p>Connexion administrateur. Vous resterez connecté 6 mois sur cet appareil.</p>
+<input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" required autofocus>
+<div class="e" id="e"></div><button>Se connecter</button></form>
+<script>
+document.getElementById('f').onsubmit=async e=>{e.preventDefault();
+const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})});
+if(r.ok){location.href='/'}else{const j=await r.json().catch(()=>({}));document.getElementById('e').textContent=j.error||'Erreur'}};
+</script></body></html>
