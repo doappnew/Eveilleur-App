@@ -181,6 +181,7 @@ function record(a, r) {
   a.lastCode = r.code;
   a.lastLatency = r.ms;
   a.lastError = r.err;
+  console.log(`[contrôle] ${a.url} -> ${r.ok ? 'EN ÉVEIL' : 'PANNE'} code=${r.code} ${r.ms ?? '-'}ms${r.err ? ' erreur=' + r.err : ''}`);
   a.history = (a.history || []);
   a.history.push({ t: now, ok: r.ok, code: r.code, ms: r.ms, err: r.err });
   if (a.history.length > HISTORY_SIZE) a.history = a.history.slice(-HISTORY_SIZE);
