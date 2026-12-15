@@ -289,6 +289,23 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, { ok: true, apps: apps.length, uptimeSec: Math.round(process.uptime()) });
     }
 
+    // Fichiers statiques publics (apparence uniquement, aucune donnée)
+    const STATIC = {
+      '/theme.css': ['theme.css', 'text/css; charset=utf-8', 300],
+      '/favicon.svg': ['favicon.svg', 'image/svg+xml', 86400],
+      '/fonts/bricolage.woff2': ['fonts/bricolage.woff2', 'font/woff2', 604800],
+      '/manifest.webmanifest': ['manifest.webmanifest', 'application/manifest+json; charset=utf-8', 300],
+      '/sw.js': ['sw.js', 'text/javascript; charset=utf-8', 0],
+      '/icon-192.png': ['icon-192.png', 'image/png', 86400],
+      '/icon-512.png': ['icon-512.png', 'image/png', 86400],
+      '/icon-maskable-512.png': ['icon-maskable-512.png', 'image/png', 86400],
+      '/apple-touch-icon.png': ['apple-touch-icon.png', 'image/png', 86400],
+    };
+    if (req.method === 'GET' && STATIC[p]) {
+      const [file, type, age] = STATIC[p];
+      return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', file)), type, { 'Cache-Control': 'public, max-age=' + age });
+    }
+
     const ip = (req.headers['x-forwarded-for'] || req.socket.remoteAddress || '?').split(',')[0].trim();
 
     if (p === '/login' && req.method === 'GET') {

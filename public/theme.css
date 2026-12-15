@@ -1,0 +1,30 @@
+@font-face{font-family:"Bricolage Grotesque";src:url(/fonts/bricolage.woff2) format("woff2");font-weight:200 800;font-display:swap}
+:root{
+  --night:#090d26; --dusk:#17133f; --violet:#3a2a85; --rose:#c4528f;
+  --sun:#ffc247; --sun-core:#fff1bf; --sun-glow:255,194,71;
+  --coral:#ff6f6f; --lav:#a9a6d6; --ink:#f4f1ff; --muted:#a9a6d6;
+  --sky-a:#0b0f33; --sky-b:#251a63; --sky-c:#7a3b8f; --sky-d:#e0728a; --sky-e:#ffb36b;
+  --glass:rgba(255,255,255,.055); --glass-line:rgba(255,255,255,.13);
+}
+body[data-mood=alert]{--sun:#ff7a6b;--sun-core:#ffd9d0;--sun-glow:255,111,111;--sky-a:#160a22;--sky-b:#3b1450;--sky-c:#8a2f5e;--sky-d:#e8505a;--sky-e:#ff9a5a}
+body[data-mood=idle]{--sun:#b9b4ee;--sun-core:#f1eeff;--sun-glow:169,166,214;--sky-a:#0b0f33;--sky-b:#1d2160;--sky-c:#3d4c9c;--sky-d:#7f8fd0;--sky-e:#b7b4ee}
+*{box-sizing:border-box}
+html{color-scheme:dark}
+body{margin:0;min-height:100vh;background:var(--night);color:var(--ink);font:400 16px/1.5 "Bricolage Grotesque",system-ui,sans-serif;transition:background .6s}
+:focus-visible{outline:2px solid var(--sun);outline-offset:3px;border-radius:6px}
+
+.hero{position:relative;overflow:hidden;isolation:isolate}
+.sky{position:absolute;inset:0;z-index:-2;background:linear-gradient(180deg,var(--sky-a) 0%,var(--sky-b) 38%,var(--sky-c) 66%,var(--sky-d) 88%,var(--sky-e) 100%);transition:filter .8s}
+.hero::after{content:"";position:absolute;left:0;right:0;bottom:0;height:84px;z-index:-1;background:linear-gradient(transparent,var(--night) 94%)}
+.sun{position:absolute;z-index:-1;right:max(5vw,18px);bottom:-105px;width:320px;height:320px;border-radius:50%;
+  background:radial-gradient(circle at 50% 42%,var(--sun-core) 0 26%,var(--sun) 64%,color-mix(in srgb,var(--sun) 65%,var(--rose)) 100%);
+  box-shadow:0 0 70px 24px rgba(var(--sun-glow),.5),0 0 190px 80px rgba(var(--sun-glow),.26);
+  animation:rise 2.4s cubic-bezier(.16,.84,.28,1) both}
+.sun::before{content:"";position:absolute;inset:-150px;border-radius:50%;
+  background:repeating-conic-gradient(rgba(var(--sun-glow),.20) 0 2.5deg,transparent 2.5deg 11deg);
+  -webkit-mask:radial-gradient(circle,transparent 32%,#000 36%,transparent 70%);mask:radial-gradient(circle,transparent 32%,#000 36%,transparent 70%);
+  animation:spin 160s linear infinite}
+@keyframes rise{from{transform:translateY(75%);opacity:0}to{transform:none;opacity:1}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (max-width:700px){.sun{width:240px;height:240px;right:50%;transform:translateX(50%);bottom:-120px;animation-name:riseM}@keyframes riseM{from{transform:translate(50%,75%);opacity:0}to{transform:translateX(50%);opacity:1}}}
+@media (prefers-reduced-motion:reduce){.sun,.sun::before{animation:none!important}}

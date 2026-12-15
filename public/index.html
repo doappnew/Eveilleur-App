@@ -4,118 +4,267 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Réveilleur</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="theme-color" content="#17133f">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Réveilleur">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="/theme.css">
 <style>
-  :root { --bg:#0f1419; --card:#1a212b; --line:#2a3441; --txt:#e6edf3; --mut:#8b98a8; --ok:#3fb950; --ko:#f85149; --warn:#d29922; --acc:#58a6ff; }
-  * { box-sizing:border-box; }
-  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
-  main { max-width:880px; margin:0 auto; padding:20px 14px 60px; }
-  h1 { font-size:22px; margin:6px 0 2px; }
-  .sub { color:var(--mut); margin:0 0 18px; }
-  .summary { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
-  .pill { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:13px; }
-  form { display:grid; grid-template-columns:1fr 2fr 110px auto; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:18px; }
-  input, select, button { font:inherit; color:inherit; background:#0f1419; border:1px solid var(--line); border-radius:8px; padding:9px 10px; min-width:0; }
-  button { cursor:pointer; background:var(--acc); color:#04121f; border:0; font-weight:600; }
-  button.ghost { background:transparent; color:var(--txt); border:1px solid var(--line); font-weight:500; padding:6px 10px; font-size:13px; }
-  button.danger { color:var(--ko); }
-  .err { color:var(--ko); font-size:13px; min-height:18px; margin:-8px 0 10px; }
-  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:10px; }
-  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
-  .dot { width:11px; height:11px; border-radius:50%; background:var(--mut); flex:none; }
-  .dot.up { background:var(--ok); } .dot.down { background:var(--ko); } .dot.pending { background:var(--warn); } .dot.paused { background:var(--mut); }
-  .name { font-weight:600; }
-  .url { color:var(--mut); font-size:13px; word-break:break-all; }
-  .meta { color:var(--mut); font-size:13px; margin-top:6px; }
-  .grow { flex:1; min-width:180px; }
-  .bars { display:flex; gap:2px; margin-top:8px; height:16px; }
-  .bars i { flex:1; border-radius:2px; background:var(--line); }
-  .bars i.ok { background:var(--ok); } .bars i.ko { background:var(--ko); }
-  .diag { margin-top:10px; padding:10px; border-left:3px solid var(--acc); background:#0f1419; border-radius:6px; font-size:14px; white-space:pre-wrap; }
-  .empty { text-align:center; color:var(--mut); padding:30px 0; }
-  @media (max-width:640px){ form { grid-template-columns:1fr; } }
+  .wrap{max-width:1040px;margin:0 auto;padding:0 20px}
+  .top{display:flex;align-items:center;justify-content:space-between;padding:18px 0}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:20px;letter-spacing:-.01em}
+  .brand svg{width:30px;height:30px;filter:drop-shadow(0 0 8px rgba(var(--sun-glow),.8))}
+  .hero-body{padding:34px 0 120px;max-width:600px}
+  h1{margin:0 0 10px;font-weight:700;font-size:clamp(30px,5.4vw,52px);line-height:1.04;letter-spacing:-.025em;text-shadow:0 2px 30px rgba(9,13,38,.45)}
+  .sub{margin:0;font-size:17px;color:#fff;opacity:.88;min-height:26px;text-shadow:0 1px 14px rgba(9,13,38,.6)}
+  .stats{display:flex;gap:30px;margin:26px 0 0;flex-wrap:wrap}
+  .stats div{display:flex;flex-direction:column}
+  .stats dt{font-size:13px;opacity:.78}
+  .stats dd{margin:0;font-size:22px;font-weight:650;font-variant-numeric:tabular-nums}
+
+  .btn{font:inherit;font-weight:600;font-size:14px;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--glass-line);border-radius:10px;padding:8px 14px;cursor:pointer;transition:background .2s,border-color .2s,transform .15s}
+  .btn:hover{background:rgba(255,255,255,.13);border-color:rgba(255,255,255,.28)}
+  .btn:active{transform:scale(.97)}
+  .btn:disabled{opacity:.5;cursor:default}
+  .btn.go{position:relative;overflow:hidden;color:#2a1a00;border:0;background:linear-gradient(180deg,#ffe08a,var(--sun) 55%,#ffa94a);box-shadow:0 0 22px -2px rgba(var(--sun-glow),.55),inset 0 1px 0 rgba(255,255,255,.6)}
+  .btn.go::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%)}
+  .btn.go:hover::after{transform:translateX(120%);transition:transform .7s}
+  .btn.danger:hover{background:rgba(255,111,111,.16);border-color:var(--coral);color:#ffc9c9}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+  .btn[hidden]{display:none}
+  .btn.out{background:rgba(9,13,38,.35);backdrop-filter:blur(6px)}
+
+  .add{display:grid;grid-template-columns:1fr 2fr 190px auto;gap:10px;margin:-54px 0 14px;padding:14px;border-radius:20px;background:rgba(18,15,56,.72);backdrop-filter:blur(14px);border:1px solid var(--glass-line);box-shadow:0 20px 50px -20px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.1);position:relative}
+  .add input,.add select{font:inherit;color:var(--ink);background:rgba(9,13,38,.6);border:1px solid var(--glass-line);border-radius:12px;padding:12px 14px;min-width:0}
+  .add input::placeholder{color:#7f7cb0}
+  .add .btn.go{padding:12px 22px;font-size:15px;border-radius:12px}
+  .msg{min-height:22px;margin:0 4px 14px;font-size:14px;color:var(--coral)}
+  .msg.ok{color:var(--sun)}
+
+  .grid,.btn.go{--sun:#ffc247;--sun-core:#fff1bf;--sun-glow:255,194,71}
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:16px;padding-bottom:70px}
+  .card{--c:var(--sun);position:relative;padding:18px;border-radius:20px;background:var(--glass);border:1px solid var(--glass-line);backdrop-filter:blur(8px);box-shadow:inset 0 1px 0 rgba(255,255,255,.1);transition:box-shadow .5s,border-color .5s}
+  .card[data-s=up]{border-color:rgba(var(--sun-glow),.32);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 14px 44px -18px rgba(var(--sun-glow),.5)}
+  .card[data-s=down]{--c:var(--coral);border-color:rgba(255,111,111,.45);box-shadow:inset 0 1px 0 rgba(255,255,255,.1),0 14px 44px -14px rgba(255,111,111,.5)}
+  .card[data-s=paused]{--c:var(--lav)}
+  .head{display:flex;gap:14px;align-items:center}
+  .ring{position:relative;width:68px;height:68px;flex:none;color:var(--c)}
+  .ring svg.r{position:absolute;inset:0;width:100%;height:100%;transform:rotate(-90deg)}
+  .ring .track{fill:none;stroke:rgba(255,255,255,.1);stroke-width:4}
+  .ring .prog{fill:none;stroke:var(--c);stroke-width:4;stroke-linecap:round;stroke-dasharray:188.5;stroke-dashoffset:188.5;filter:drop-shadow(0 0 5px var(--c));transition:stroke-dashoffset 1s linear}
+  .eye{position:absolute;left:50%;top:50%;width:30px;height:30px;margin:-15px 0 0 -15px;filter:drop-shadow(0 0 6px var(--c))}
+  .eye g,.eye line{display:none}
+  .card[data-s=up] .eye .open,.card[data-s=pending] .eye .open,.card[data-s=down] .eye .open,.card[data-s=down] .eye line{display:block}
+  .card[data-s=paused] .eye .closed{display:block}
+  .card[data-s=down] .eye .open{opacity:.55}
+  .card[data-s=pending] .eye .open,.card.busy .eye .open{animation:blink 1.6s ease-in-out infinite;transform-origin:center}
+  .card.busy .prog{animation:pulse 1.2s ease-in-out infinite}
+  @keyframes blink{0%,70%,100%{transform:scaleY(1)}80%{transform:scaleY(.1)}}
+  @keyframes pulse{50%{opacity:.35}}
+  .who{min-width:0;flex:1}
+  .name{font-weight:650;font-size:18px;letter-spacing:-.01em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .url{display:block;color:var(--muted);font-size:13px;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .url:hover{color:var(--ink);text-decoration:underline}
+  .state{display:flex;justify-content:space-between;flex-wrap:wrap;gap:4px 10px;margin:14px 0 4px;font-size:14px}
+  .state b{color:var(--c);font-weight:650}
+  .state span{color:var(--muted);font-variant-numeric:tabular-nums}
+  .bars{display:flex;gap:3px;height:26px;margin:10px 0 12px;align-items:flex-end}
+  .bars i{flex:1;height:100%;border-radius:3px;background:rgba(255,255,255,.07)}
+  .bars i.ok{background:linear-gradient(180deg,#ffe08a,var(--sun));box-shadow:0 0 8px -1px rgba(var(--sun-glow),.7)}
+  .bars i.ko{background:var(--coral);box-shadow:0 0 8px -1px rgba(255,111,111,.8)}
+  .m{display:flex;gap:18px;font-size:13px;color:var(--muted);flex-wrap:wrap}
+  .m b{display:block;color:var(--ink);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+  .err{margin-top:10px;font-size:13px;color:#ffb3b3}
+  .diag{margin-top:12px;padding:12px;border-radius:12px;font-size:14px;background:rgba(9,13,38,.5);border-left:3px solid var(--sun);white-space:pre-wrap}
+  .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.acts .go{grid-column:1/-1;padding:11px 14px}
+  .empty{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--muted);border:1px dashed var(--glass-line);border-radius:20px}
+  .empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;pointer-events:none;background:rgba(18,15,56,.95);border:1px solid rgba(var(--sun-glow),.5);color:var(--ink);padding:11px 18px;border-radius:999px;box-shadow:0 0 30px -4px rgba(var(--sun-glow),.5);transition:.35s cubic-bezier(.2,.9,.3,1.2);z-index:9}
+  .toast.show{transform:translate(-50%,0);opacity:1}
+  @media (max-width:760px){.add{grid-template-columns:1fr;margin-top:-50px}.hero-body{padding-bottom:130px}}
+  @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
-<body>
-<main>
-  <h1>⏰ Réveilleur <button class="ghost" id="out" style="float:right">Déconnexion</button></h1>
-  <p class="sub">Ajoutez vos applications : elles sont appelées régulièrement pour ne jamais s'endormir.</p>
-  <div class="summary" id="summary"></div>
+<body data-mood="idle">
+<header class="hero">
+  <div class="sky"></div><div class="sun" aria-hidden="true"></div>
+  <div class="wrap">
+    <div class="top">
+      <div class="brand">
+        <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="19" r="8" fill="var(--sun)"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M2 21h4M26 21h4" stroke="var(--sun)" stroke-width="2.2" stroke-linecap="round"/></svg>
+        Réveilleur
+      </div>
+      <div class="bar"><button class="btn out" id="install" hidden>Installer l'application</button><button class="btn out" id="out">Se déconnecter</button></div>
+    </div>
+    <div class="hero-body">
+      <h1 id="headline">Chargement…</h1>
+      <p class="sub" id="subline"></p>
+      <dl class="stats" id="stats"></dl>
+    </div>
+  </div>
+</header>
 
-  <form id="f">
-    <input id="name" placeholder="Nom (facultatif)" maxlength="80">
-    <input id="url" placeholder="https://mon-app.onrender.com" required inputmode="url" autocomplete="off">
-    <select id="interval" title="Fréquence">
-      <option value="5">5 min</option><option value="10" selected>10 min</option><option value="14">14 min</option>
+<main class="wrap">
+  <form class="add" id="f">
+    <input id="name" placeholder="Nom de l'application" maxlength="80" aria-label="Nom de l'application">
+    <input id="url" placeholder="https://mon-app.onrender.com" required inputmode="url" autocomplete="off" aria-label="Adresse de l'application">
+    <select id="interval" aria-label="Fréquence des réveils">
+      <option value="5">Toutes les 5 min</option><option value="10" selected>Toutes les 10 min</option><option value="14">Toutes les 14 min</option>
     </select>
-    <button type="submit">Ajouter</button>
+    <button class="btn go" type="submit">Ajouter</button>
   </form>
-  <div class="err" id="err"></div>
-
-  <div id="list"></div>
+  <p class="msg" id="msg" role="alert"></p>
+  <section class="grid" id="list" aria-live="polite"></section>
 </main>
+<div class="toast" id="toast" role="status"></div>
+
 <script>
 const $ = id => document.getElementById(id);
-const labels = { up:'En éveil', down:'Ne répond pas', pending:'Premier contrôle…', paused:'En pause' };
+const CIRC = 188.5;
+let apps = [], aiEnabled = false;
+const cards = new Map();
 
 async function api(method, url, body) {
   const r = await fetch(url, { method, headers: body ? {'Content-Type':'application/json'} : {}, body: body ? JSON.stringify(body) : undefined });
-  if (r.status === 401) { location.href = '/login'; return {}; }
+  if (r.status === 401) { location.href = '/login'; throw new Error('Session expirée'); }
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
   return j;
 }
-function ago(t) {
-  if (!t) return 'jamais';
-  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
-  if (s < 60) return 'il y a ' + s + ' s';
-  if (s < 3600) return 'il y a ' + Math.round(s / 60) + ' min';
-  return 'il y a ' + Math.round(s / 3600) + ' h';
-}
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+let toastTimer; function toast(t) { const x = $('toast'); x.textContent = t; x.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => x.classList.remove('show'), 2600); }
+function ago(t) { if (!t) return 'jamais'; const s = Math.max(0, Math.round((Date.now() - t) / 1000)); if (s < 60) return 'il y a ' + s + ' s'; if (s < 3600) return 'il y a ' + Math.round(s / 60) + ' min'; return 'il y a ' + Math.round(s / 3600) + ' h'; }
+function left(ms) { const s = Math.ceil(ms / 1000), m = Math.floor(s / 60); return m > 0 ? m + ' min ' + String(s % 60).padStart(2, '0') + ' s' : s + ' s'; }
 
-function render(data) {
-  const list = $('list'); list.replaceChildren();
-  const apps = data.apps;
-  const up = apps.filter(a => a.status === 'up').length, down = apps.filter(a => a.status === 'down').length;
-  const s = $('summary'); s.replaceChildren(
-    el('span','pill', apps.length + ' application(s)'), el('span','pill','✅ ' + up + ' en éveil'),
-    el('span','pill','⚠️ ' + down + ' en panne'), el('span','pill', data.aiEnabled ? '🤖 Diagnostic IA actif' : '🤖 Diagnostic IA inactif'));
-  if (!apps.length) { list.append(el('div','empty','Aucune application. Ajoutez-en une ci-dessus.')); return; }
+const EYE = '<svg class="eye" viewBox="0 0 32 32" aria-hidden="true"><g class="open"><path d="M2 16c4-7 9-10 14-10s10 3 14 10c-4 7-9 10-14 10S6 23 2 16z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><circle cx="16" cy="16" r="5.2" fill="currentColor"/><circle cx="17.8" cy="14.2" r="1.6" fill="#fff" opacity=".9"/></g><g class="closed"><path d="M3 13c4 6 9 8 13 8s9-2 13-8" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><path d="M8 19l-2 3.5M16 21.5v4M24 19l2 3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><line x1="5" y1="27" x2="27" y2="5" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>';
+const STATE = { up: 'Éveillée', down: 'Ne répond pas', pending: 'Premier réveil…', paused: 'En pause' };
 
-  for (const a of apps) {
-    const c = el('div','card'), r = el('div','row');
-    r.append(el('span','dot ' + a.status));
-    const g = el('div','grow'); g.append(el('div','name', a.name), el('div','url', a.url)); r.append(g);
-    const b1 = el('button','ghost', a.checking ? 'Contrôle…' : 'Tester'); b1.disabled = a.checking;
-    b1.onclick = () => act(() => api('POST', '/api/apps/' + a.id + '/check'));
-    const b2 = el('button','ghost', a.enabled ? 'Pause' : 'Reprendre');
-    b2.onclick = () => act(() => api('PATCH', '/api/apps/' + a.id, { enabled: !a.enabled }));
-    const b3 = el('button','ghost danger','Supprimer');
-    b3.onclick = () => { if (confirm('Supprimer « ' + a.name + ' » ?')) act(() => api('DELETE', '/api/apps/' + a.id)); };
-    r.append(b1, b2, b3); c.append(r);
-
-    let meta = labels[a.status] + ' · dernier contrôle ' + ago(a.lastCheck) + ' · toutes les ' + a.intervalMin + ' min';
-    if (a.lastLatency != null) meta += ' · ' + a.lastLatency + ' ms';
-    if (a.uptime != null) meta += ' · disponibilité ' + a.uptime + ' %';
-    c.append(el('div','meta', meta));
-    if (a.status === 'down' && a.lastError) c.append(el('div','meta', 'Dernière erreur : ' + a.lastError + ' (' + a.consecutiveFailures + ' échec(s) de suite)'));
-
-    const bars = el('div','bars'); for (const h of a.history) bars.append(el('i', h.ok ? 'ok' : 'ko')); c.append(bars);
-    if (a.diagnosis) c.append(el('div','diag', '🤖 ' + a.diagnosis));
-    list.append(c);
-  }
+function build(a) {
+  const c = el('article', 'card'); c.dataset.id = a.id;
+  const head = el('div', 'head'), ring = el('div', 'ring');
+  ring.innerHTML = '<svg class="r" viewBox="0 0 68 68" aria-hidden="true"><circle class="track" cx="34" cy="34" r="30"/><circle class="prog" cx="34" cy="34" r="30"/></svg>' + EYE;
+  const who = el('div', 'who'), name = el('div', 'name'), url = el('a', 'url'); url.target = '_blank'; url.rel = 'noopener noreferrer';
+  who.append(name, url); head.append(ring, who);
+  const state = el('div', 'state'), sb = el('b'), sn = el('span'); state.append(sb, sn);
+  const bars = el('div', 'bars'); bars.setAttribute('aria-hidden', 'true');
+  const m = el('div', 'm');
+  const mk = l => { const d = el('div'), v = el('b'); d.append(v, document.createTextNode(l)); m.append(d); return v; };
+  const vLat = mk('Réponse'), vUp = mk('Disponibilité'), vInt = mk('Fréquence');
+  const err = el('div', 'err'), diag = el('div', 'diag');
+  const acts = el('div', 'acts');
+  const bGo = el('button', 'btn go', 'Réveiller maintenant'), bPause = el('button', 'btn'), bDel = el('button', 'btn danger', 'Supprimer');
+  bGo.onclick = async () => { try { await api('POST', '/api/apps/' + a.id + '/check'); toast('Réveil lancé'); setTimeout(refresh, 1500); } catch (e) { showMsg(e.message); } };
+  bPause.onclick = () => act(() => api('PATCH', '/api/apps/' + a.id, { enabled: !c._a.enabled }), c._a.enabled ? 'Mise en pause' : 'Réveils repris');
+  bDel.onclick = () => { if (confirm('Supprimer « ' + c._a.name + ' » ?')) act(() => api('DELETE', '/api/apps/' + a.id), 'Application supprimée'); };
+  acts.append(bGo, bPause, bDel);
+  c.append(head, state, bars, m, err, diag, acts);
+  c._r = { name, url, sb, sn, bars, vLat, vUp, vInt, err, diag, bGo, bPause, prog: ring.querySelector('.prog') };
+  return c;
 }
-async function refresh() { try { render(await api('GET', '/api/apps')); } catch (e) { $('err').textContent = e.message; } }
-async function act(fn) { try { await fn(); $('err').textContent = ''; } catch (e) { $('err').textContent = e.message; } refresh(); }
+function update(c, a) {
+  c._a = a; const r = c._r;
+  c.dataset.s = a.status; c.classList.toggle('busy', a.checking);
+  r.name.textContent = a.name; r.url.textContent = a.url.replace(/^https?:\/\//, '').replace(/\/$/, ''); r.url.href = a.url;
+  r.sb.textContent = a.checking ? 'Réveil en cours…' : STATE[a.status];
+  r.bars.replaceChildren(); const h = a.history.slice(-30);
+  for (let i = 0; i < 30 - h.length; i++) r.bars.append(el('i'));
+  for (const x of h) r.bars.append(el('i', x.ok ? 'ok' : 'ko'));
+  r.vLat.textContent = a.lastLatency != null ? a.lastLatency + ' ms' : '—';
+  r.vUp.textContent = a.uptime != null ? a.uptime + ' %' : '—';
+  r.vInt.textContent = a.intervalMin + ' min';
+  r.err.textContent = a.status === 'down' && a.lastError ? 'Dernière erreur : ' + a.lastError + ' (' + a.consecutiveFailures + ' échec(s) de suite)' : '';
+  r.err.hidden = !r.err.textContent;
+  r.diag.textContent = a.diagnosis ? a.diagnosis : ''; r.diag.hidden = !a.diagnosis;
+  r.bGo.disabled = a.checking || !a.enabled;
+  r.bPause.textContent = a.enabled ? 'Pause' : 'Reprendre';
+}
+function render() {
+  const list = $('list');
+  if (!apps.length) {
+    cards.clear(); list.replaceChildren();
+    const e = el('div', 'empty'); e.innerHTML = '<strong>Aucune application à réveiller</strong>Ajoutez une adresse ci-dessus : Réveilleur l\'appelle avant que l\'hébergeur ne l\'endorme.';
+    list.append(e);
+  } else {
+    list.querySelector('.empty')?.remove();
+    const ids = new Set(apps.map(a => a.id));
+    for (const [id, c] of cards) if (!ids.has(id)) { c.remove(); cards.delete(id); }
+    apps.forEach((a, i) => {
+      let c = cards.get(a.id); if (!c) { c = build(a); cards.set(a.id, c); }
+      update(c, a); if (list.children[i] !== c) list.insertBefore(c, list.children[i] || null);
+    });
+  }
+  hero();
+}
+function hero() {
+  const n = apps.length, down = apps.filter(a => a.status === 'down').length, active = apps.filter(a => a.enabled);
+  const upN = apps.filter(a => a.status === 'up').length;
+  let h, mood;
+  if (!n) { h = 'Prêt à réveiller votre première application.'; mood = 'idle'; }
+  else if (down) { h = down === 1 ? 'Une application ne répond pas.' : down + ' applications ne répondent pas.'; mood = 'alert'; }
+  else if (!active.length) { h = 'Tous les réveils sont en pause.'; mood = 'idle'; }
+  else if (!upN) { h = 'Premier réveil en cours…'; mood = 'awake'; }
+  else { h = n === 1 ? 'Votre application est éveillée.' : 'Vos ' + n + ' applications sont éveillées.'; mood = 'awake'; }
+  $('headline').textContent = h; document.body.dataset.mood = mood;
+  const ups = apps.filter(a => a.uptime != null), lats = apps.filter(a => a.lastLatency != null);
+  const avg = (arr, k) => arr.length ? Math.round(10 * arr.reduce((s, a) => s + a[k], 0) / arr.length) / 10 : null;
+  const S = $('stats'); S.replaceChildren();
+  [['Applications', n], ['Disponibilité', avg(ups, 'uptime') != null ? avg(ups, 'uptime') + ' %' : '—'], ['Temps de réponse', lats.length ? Math.round(avg(lats, 'lastLatency')) + ' ms' : '—']].forEach(([l, v]) => {
+    const d = el('div'); d.append(el('dt', '', l), el('dd', '', String(v))); S.append(d);
+  });
+  tick();
+}
+function tick() {
+  const now = Date.now(); let soon = null;
+  for (const [id, c] of cards) {
+    const a = c._a, r = c._r; if (!a) continue;
+    let frac = 0, txt;
+    if (!a.enabled) txt = 'Réveils en pause';
+    else if (a.checking) { frac = 1; txt = 'Appel en cours'; }
+    else if (!a.lastCheck) txt = 'Premier réveil imminent';
+    else {
+      const total = a.intervalMin * 60000, rest = a.lastCheck + total - now;
+      frac = Math.min(1, Math.max(0, 1 - rest / total));
+      txt = rest > 0 ? 'Réveil dans ' + left(rest) : 'Réveil imminent';
+      if (soon === null || rest < soon.rest) soon = { rest, name: a.name };
+    }
+    r.prog.style.strokeDashoffset = CIRC * (1 - frac);
+    r.sn.textContent = txt;
+  }
+  const last = Math.max(0, ...apps.map(a => a.lastCheck || 0));
+  $('subline').textContent = !apps.length ? 'Collez une adresse pour commencer.' :
+    'Dernier réveil ' + ago(last) + (soon && soon.rest > 0 ? ' · prochain dans ' + left(soon.rest) : '');
+}
+function showMsg(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
+async function refresh() { try { const d = await api('GET', '/api/apps'); apps = d.apps; aiEnabled = d.aiEnabled; render(); } catch (e) { showMsg(e.message); } }
+async function act(fn, okText) { try { await fn(); showMsg(''); if (okText) toast(okText); } catch (e) { showMsg(e.message); } refresh(); }
 
 $('f').onsubmit = async e => {
   e.preventDefault();
   let url = $('url').value.trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
-  await act(() => api('POST', '/api/apps', { name: $('name').value, url, intervalMin: $('interval').value }));
-  if (!$('err').textContent) { $('name').value = ''; $('url').value = ''; }
+  try {
+    await api('POST', '/api/apps', { name: $('name').value, url, intervalMin: $('interval').value });
+    $('name').value = ''; $('url').value = ''; showMsg(''); toast('Application ajoutée, premier réveil lancé');
+  } catch (e2) { showMsg(e2.message); }
+  refresh(); setTimeout(refresh, 3000);
 };
 $('out').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; };
-refresh(); setInterval(refresh, 8000);
+refresh(); setInterval(refresh, 8000); setInterval(tick, 1000);
+
+// --- Installation comme application ---
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+let installEvt = null;
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; $('install').hidden = false; });
+window.addEventListener('appinstalled', () => { $('install').hidden = true; toast('Application installée'); });
+if (!standalone && /iphone|ipad|ipod/i.test(navigator.userAgent)) { $('install').hidden = false; $('install').textContent = 'Installer sur iPhone'; }
+$('install').onclick = async () => {
+  if (installEvt) { installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('install').hidden = true; }
+  else toast('Safari : touchez Partager, puis « Sur l\'écran d\'accueil »');
+};
 </script>
 </body>
 </html>
