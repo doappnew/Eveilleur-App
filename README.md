@@ -14,12 +14,14 @@ Collez l'adresse de vos applications : Réveilleur les appelle toutes les 5 à 1
 |---|---|
 | `ADMIN_PASSWORD` | Obligatoire, 8 caractères minimum. Identifiant : n'importe lequel. |
 | `ANTHROPIC_API_KEY` | Facultatif, active le diagnostic IA |
-| `DATA_DIR` | Dossier des données (`/data` sur Render avec disque) |
+| `APPS` | Facultatif : adresses séparées par des virgules, rechargées à chaque démarrage |
+| `DATA_DIR` | Dossier des données (défaut : `./data`) |
 
 ## Lancer en local
 ```
 ADMIN_PASSWORD=monmotdepasse node server.js
 ```
 
-## Important
-Réveilleur doit lui-même rester éveillé : utilisez l'offre Render payante (Starter), ou en gratuit, faites appeler `/health` de Réveilleur par UptimeRobot (sur l'offre gratuite, les données sont perdues à chaque redémarrage).
+## Important (Render gratuit)
+- Un service gratuit s'endort après 15 min sans visite, y compris Réveilleur. Faites appeler `https://VOTRE-SERVICE.onrender.com/health` toutes les 5 min par UptimeRobot (gratuit) ou cron-job.org.
+- Sans disque, les données ajoutées depuis le tableau de bord sont perdues à chaque redémarrage : gardez la liste dans la variable `APPS`.

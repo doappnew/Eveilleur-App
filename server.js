@@ -67,6 +67,21 @@ function saveNow() {
 }
 load();
 
+// Amorçage : APPS="https://a.exemple.com, https://b.exemple.com" (utile sans disque persistant)
+(function seedFromEnv() {
+  const list = (process.env.APPS || '').split(/[\s,;]+/).filter(Boolean);
+  let added = 0;
+  for (const raw of list) {
+    let u; try { u = new URL(raw); } catch { continue; }
+    if (!/^https?:$/.test(u.protocol) || apps.some(a => a.url === u.toString())) continue;
+    apps.push({ id: crypto.randomUUID(), name: u.hostname, url: u.toString(), intervalMin: DEFAULT_INTERVAL,
+      enabled: true, createdAt: Date.now(), status: 'pending', lastCheck: 0, totalChecks: 0, upChecks: 0,
+      consecutiveFailures: 0, history: [] });
+    added++;
+  }
+  if (added) { saveNow(); console.log(added + ' application(s) ajoutée(s) depuis APPS'); }
+})();
+
 // ---------- Sécurité des cibles (anti-SSRF) ----------
 function isPrivateIp(ip) {
   if (net.isIPv4(ip)) {
