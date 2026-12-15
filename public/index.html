@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réveilleur</title>
+<style>
+  :root { --bg:#0f1419; --card:#1a212b; --line:#2a3441; --txt:#e6edf3; --mut:#8b98a8; --ok:#3fb950; --ko:#f85149; --warn:#d29922; --acc:#58a6ff; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:15px/1.5 system-ui,-apple-system,Segoe UI,Roboto,sans-serif; background:var(--bg); color:var(--txt); }
+  main { max-width:880px; margin:0 auto; padding:20px 14px 60px; }
+  h1 { font-size:22px; margin:6px 0 2px; }
+  .sub { color:var(--mut); margin:0 0 18px; }
+  .summary { display:flex; gap:10px; flex-wrap:wrap; margin-bottom:16px; }
+  .pill { background:var(--card); border:1px solid var(--line); border-radius:999px; padding:5px 12px; font-size:13px; }
+  form { display:grid; grid-template-columns:1fr 2fr 110px auto; gap:8px; background:var(--card); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:18px; }
+  input, select, button { font:inherit; color:inherit; background:#0f1419; border:1px solid var(--line); border-radius:8px; padding:9px 10px; min-width:0; }
+  button { cursor:pointer; background:var(--acc); color:#04121f; border:0; font-weight:600; }
+  button.ghost { background:transparent; color:var(--txt); border:1px solid var(--line); font-weight:500; padding:6px 10px; font-size:13px; }
+  button.danger { color:var(--ko); }
+  .err { color:var(--ko); font-size:13px; min-height:18px; margin:-8px 0 10px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-bottom:10px; }
+  .row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+  .dot { width:11px; height:11px; border-radius:50%; background:var(--mut); flex:none; }
+  .dot.up { background:var(--ok); } .dot.down { background:var(--ko); } .dot.pending { background:var(--warn); } .dot.paused { background:var(--mut); }
+  .name { font-weight:600; }
+  .url { color:var(--mut); font-size:13px; word-break:break-all; }
+  .meta { color:var(--mut); font-size:13px; margin-top:6px; }
+  .grow { flex:1; min-width:180px; }
+  .bars { display:flex; gap:2px; margin-top:8px; height:16px; }
+  .bars i { flex:1; border-radius:2px; background:var(--line); }
+  .bars i.ok { background:var(--ok); } .bars i.ko { background:var(--ko); }
+  .diag { margin-top:10px; padding:10px; border-left:3px solid var(--acc); background:#0f1419; border-radius:6px; font-size:14px; white-space:pre-wrap; }
+  .empty { text-align:center; color:var(--mut); padding:30px 0; }
+  @media (max-width:640px){ form { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <h1>⏰ Réveilleur</h1>
+  <p class="sub">Ajoutez vos applications : elles sont appelées régulièrement pour ne jamais s'endormir.</p>
+  <div class="summary" id="summary"></div>
+
+  <form id="f">
+    <input id="name" placeholder="Nom (facultatif)" maxlength="80">
+    <input id="url" placeholder="https://mon-app.onrender.com" required inputmode="url" autocomplete="off">
+    <select id="interval" title="Fréquence">
+      <option value="5">5 min</option><option value="10" selected>10 min</option><option value="14">14 min</option>
+    </select>
+    <button type="submit">Ajouter</button>
+  </form>
+  <div class="err" id="err"></div>
+
+  <div id="list"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const labels = { up:'En éveil', down:'Ne répond pas', pending:'Premier contrôle…', paused:'En pause' };
+
+async function api(method, url, body) {
+  const r = await fetch(url, { method, headers: body ? {'Content-Type':'application/json'} : {}, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.error || ('Erreur ' + r.status));
+  return j;
+}
+function ago(t) {
+  if (!t) return 'jamais';
+  const s = Math.max(0, Math.round((Date.now() - t) / 1000));
+  if (s < 60) return 'il y a ' + s + ' s';
+  if (s < 3600) return 'il y a ' + Math.round(s / 60) + ' min';
+  return 'il y a ' + Math.round(s / 3600) + ' h';
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; }
+
+function render(data) {
+  const list = $('list'); list.replaceChildren();
+  const apps = data.apps;
+  const up = apps.filter(a => a.status === 'up').length, down = apps.filter(a => a.status === 'down').length;
+  const s = $('summary'); s.replaceChildren(
+    el('span','pill', apps.length + ' application(s)'), el('span','pill','✅ ' + up + ' en éveil'),
+    el('span','pill','⚠️ ' + down + ' en panne'), el('span','pill', data.aiEnabled ? '🤖 Diagnostic IA actif' : '🤖 Diagnostic IA inactif'));
+  if (!apps.length) { list.append(el('div','empty','Aucune application. Ajoutez-en une ci-dessus.')); return; }
+
+  for (const a of apps) {
+    const c = el('div','card'), r = el('div','row');
+    r.append(el('span','dot ' + a.status));
+    const g = el('div','grow'); g.append(el('div','name', a.name), el('div','url', a.url)); r.append(g);
+    const b1 = el('button','ghost', a.checking ? 'Contrôle…' : 'Tester'); b1.disabled = a.checking;
+    b1.onclick = () => act(() => api('POST', '/api/apps/' + a.id + '/check'));
+    const b2 = el('button','ghost', a.enabled ? 'Pause' : 'Reprendre');
+    b2.onclick = () => act(() => api('PATCH', '/api/apps/' + a.id, { enabled: !a.enabled }));
+    const b3 = el('button','ghost danger','Supprimer');
+    b3.onclick = () => { if (confirm('Supprimer « ' + a.name + ' » ?')) act(() => api('DELETE', '/api/apps/' + a.id)); };
+    r.append(b1, b2, b3); c.append(r);
+
+    let meta = labels[a.status] + ' · dernier contrôle ' + ago(a.lastCheck) + ' · toutes les ' + a.intervalMin + ' min';
+    if (a.lastLatency != null) meta += ' · ' + a.lastLatency + ' ms';
+    if (a.uptime != null) meta += ' · disponibilité ' + a.uptime + ' %';
+    c.append(el('div','meta', meta));
+    if (a.status === 'down' && a.lastError) c.append(el('div','meta', 'Dernière erreur : ' + a.lastError + ' (' + a.consecutiveFailures + ' échec(s) de suite)'));
+
+    const bars = el('div','bars'); for (const h of a.history) bars.append(el('i', h.ok ? 'ok' : 'ko')); c.append(bars);
+    if (a.diagnosis) c.append(el('div','diag', '🤖 ' + a.diagnosis));
+    list.append(c);
+  }
+}
+async function refresh() { try { render(await api('GET', '/api/apps')); } catch (e) { $('err').textContent = e.message; } }
+async function act(fn) { try { await fn(); $('err').textContent = ''; } catch (e) { $('err').textContent = e.message; } refresh(); }
+
+$('f').onsubmit = async e => {
+  e.preventDefault();
+  let url = $('url').value.trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  await act(() => api('POST', '/api/apps', { name: $('name').value, url, intervalMin: $('interval').value }));
+  if (!$('err').textContent) { $('name').value = ''; $('url').value = ''; }
+};
+refresh(); setInterval(refresh, 8000);
+</script>
+</body>
+</html>

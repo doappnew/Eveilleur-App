@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: reveilleur
+    runtime: node
+    plan: starter            # payant : ne s'endort jamais et permet un disque persistant
+    buildCommand: "true"
+    startCommand: node server.js
+    healthCheckPath: /health
+    envVars:
+      - key: ADMIN_PASSWORD
+        sync: false          # à saisir dans Render (8 caractères minimum)
+      - key: ANTHROPIC_API_KEY
+        sync: false          # facultatif : active le diagnostic IA
+      - key: DATA_DIR
+        value: /data
+    disk:
+      name: reveilleur-data
+      mountPath: /data
+      sizeGB: 1
