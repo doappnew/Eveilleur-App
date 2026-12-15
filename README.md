@@ -15,7 +15,13 @@ Collez l'adresse de vos applications : Réveilleur les appelle toutes les 5 à 1
 ## Variables d'environnement
 | Nom | Rôle |
 |---|---|
-| `ADMIN_PASSWORD` | Obligatoire, 8 caractères minimum. Identifiant : n'importe lequel. |
+| `ADMIN_EMAIL` | Obligatoire. E-mail du compte administrateur. |
+| `ADMIN_PASSWORD` | Obligatoire, 8 caractères minimum. Mot de passe de l'administrateur (changer cette valeur le réinitialise). |
+| `SESSION_SECRET` | Conseillé. Chaîne aléatoire longue qui signe les connexions. |
+| `CONTACT_EMAIL` | Adresse de contact affichée dans les pages légales. |
+| `DEFAULT_MAX_APPS` | Applications par compte gratuit (défaut 5). |
+| `MAX_USERS` / `MAX_TOTAL_APPS` | Capacité globale (défaut 2000 comptes / 600 applications). |
+| `SIGNUPS_OPEN` | `0` ferme les inscriptions. |
 | `ANTHROPIC_API_KEY` | Facultatif, active le diagnostic IA |
 | `APPS` | Facultatif : adresses séparées par des virgules, rechargées à chaque démarrage |
 | `STORE_URL`, `STORE_SECRET` | Stockage durable dans Supabase (fonction Edge `store`) : applications, historique, appareils |

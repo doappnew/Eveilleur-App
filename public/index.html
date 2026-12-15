@@ -96,6 +96,15 @@
   .status-line.bad i{background:var(--coral)}
   #bell.on svg{filter:drop-shadow(0 0 5px var(--sun))}
   #bell svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
+  .quota{margin:-2px 4px 14px;font-size:13px;color:var(--muted)}
+  .quota b{color:var(--ink)}
+  table.t{width:100%;border-collapse:collapse;font-size:13px}
+  .t th{text-align:left;color:var(--muted);font-weight:500;padding:6px 8px}
+  .t td{padding:8px;border-top:1px solid var(--glass-line);vertical-align:middle}
+  .t .btn{padding:5px 8px;font-size:12px;margin:2px 2px 0 0}
+  .scroll{max-height:55vh;overflow:auto;margin:10px 0}
+  dialog.wide{width:min(900px,95vw)}
+  dialog .sep{height:1px;background:var(--glass-line);margin:16px 0}
   .empty{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--muted);border:1px dashed var(--glass-line);border-radius:20px}
   .empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;pointer-events:none;background:rgba(18,15,56,.95);border:1px solid rgba(var(--sun-glow),.5);color:var(--ink);padding:11px 18px;border-radius:999px;box-shadow:0 0 30px -4px rgba(var(--sun-glow),.5);transition:.35s cubic-bezier(.2,.9,.3,1.2);z-index:9}
@@ -113,7 +122,7 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="19" r="8" fill="var(--sun)"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M2 21h4M26 21h4" stroke="var(--sun)" stroke-width="2.2" stroke-linecap="round"/></svg>
         Réveilleur
       </div>
-      <div class="bar"><button class="btn out" id="bell" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>Notifications</span></button><button class="btn out" id="install" hidden>Installer l'application</button><button class="btn out" id="out">Se déconnecter</button></div>
+      <div class="bar"><button class="btn out" id="bell" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>Notifications</span></button><button class="btn out" id="install" hidden>Installer l'application</button><button class="btn out" id="admin" hidden>Administration</button><button class="btn out" id="account">Compte</button></div>
     </div>
     <div class="hero-body">
       <h1 id="headline">Chargement…</h1>
@@ -133,6 +142,7 @@
     <button class="btn go" type="submit">Ajouter</button>
   </form>
   <p class="msg" id="msg" role="alert"></p>
+  <p class="quota" id="quota"></p>
   <section class="grid" id="list" aria-live="polite"></section>
 </main>
 <dialog id="dlgEdit">
@@ -158,12 +168,34 @@
     <button class="btn go" id="nOn" hidden>Activer</button>
   </div>
 </dialog>
+<dialog id="dlgAccount">
+  <h2>Compte</h2>
+  <p id="accInfo"></p>
+  <form id="fPw">
+    <label>Mot de passe actuel<input id="pwCur" type="password" autocomplete="current-password"></label>
+    <label>Nouveau mot de passe (8 caractères minimum)<input id="pwNew" type="password" autocomplete="new-password" minlength="8"></label>
+    <div class="row" style="margin-top:0"><button class="btn" id="pwSave" type="submit">Changer le mot de passe</button></div>
+  </form>
+  <div class="sep"></div>
+  <div class="dlg-err" id="accErr" role="alert"></div>
+  <div class="row" style="justify-content:space-between">
+    <button class="btn danger" id="accDel">Supprimer mon compte</button>
+    <span style="display:flex;gap:10px"><button class="btn" id="accOut">Se déconnecter</button><button class="btn go" id="accClose">Fermer</button></span>
+  </div>
+</dialog>
+<dialog id="dlgAdmin" class="wide">
+  <h2>Administration</h2>
+  <p id="admInfo"></p>
+  <div class="scroll"><table class="t"><thead><tr><th>E-mail</th><th>Forfait</th><th>Applications</th><th>En panne</th><th>Appareils</th><th>Inscrit le</th><th></th></tr></thead><tbody id="admRows"></tbody></table></div>
+  <div class="dlg-err" id="admErr" role="alert"></div>
+  <div class="row"><button class="btn go" id="admClose">Fermer</button></div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const CIRC = 188.5;
-let apps = [], aiEnabled = false, pushInfo = {};
+let apps = [], aiEnabled = false, pushInfo = {}, meInfo = null;
 const cards = new Map();
 
 async function api(method, url, body) {
@@ -278,7 +310,7 @@ function tick() {
     'Dernier réveil ' + ago(last) + (soon && soon.rest > 0 ? ' · prochain dans ' + left(soon.rest) : '');
 }
 function showMsg(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
-async function refresh() { try { const d = await api('GET', '/api/apps'); apps = d.apps; aiEnabled = d.aiEnabled; pushInfo = d.push || {}; render(); pushInit(); } catch (e) { showMsg(e.message); } }
+async function refresh() { try { const d = await api('GET', '/api/apps'); apps = d.apps; aiEnabled = d.aiEnabled; pushInfo = d.push || {}; meInfo = d.me; render(); pushInit(); quotaUi(); } catch (e) { showMsg(e.message); } }
 async function act(fn, okText) { try { await fn(); showMsg(''); if (okText) toast(okText); } catch (e) { showMsg(e.message); } refresh(); }
 
 $('f').onsubmit = async e => {
@@ -290,8 +322,52 @@ $('f').onsubmit = async e => {
   } catch (e2) { showMsg(e2.message); }
   refresh(); setTimeout(refresh, 3000);
 };
-$('out').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; };
+
 refresh(); setInterval(refresh, 8000); setInterval(tick, 1000);
+
+// --- Compte, quota, administration ---
+const logout = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; };
+function quotaUi() {
+  if (!meInfo) return;
+  const full = meInfo.usedApps >= meInfo.maxApps;
+  $('quota').replaceChildren(document.createTextNode('Forfait ' + meInfo.plan + ' : '), Object.assign(el('b'), { textContent: meInfo.usedApps + ' sur ' + meInfo.maxApps }), document.createTextNode(' applications' + (full ? '. Limite atteinte : supprimez-en une pour en ajouter une autre.' : '.')));
+  $('admin').hidden = !meInfo.isAdmin;
+}
+$('account').onclick = () => {
+  $('accInfo').textContent = meInfo ? meInfo.email + ' · forfait ' + meInfo.plan + ' · ' + meInfo.usedApps + ' sur ' + meInfo.maxApps + ' applications' : '';
+  $('accErr').textContent = ''; $('pwCur').value = ''; $('pwNew').value = ''; $('accDel').hidden = !!(meInfo && meInfo.isAdmin); $('dlgAccount').showModal();
+};
+$('accClose').onclick = () => $('dlgAccount').close(); $('accOut').onclick = logout;
+$('fPw').onsubmit = async e => {
+  e.preventDefault(); $('accErr').style.color = '';
+  try { await api('POST', '/api/account/password', { current: $('pwCur').value, next: $('pwNew').value }); $('pwCur').value = ''; $('pwNew').value = ''; $('accErr').style.color = 'var(--sun)'; $('accErr').textContent = 'Mot de passe modifié.'; }
+  catch (err) { $('accErr').textContent = err.message; }
+};
+$('accDel').onclick = async () => {
+  const pw = prompt('Supprimer définitivement votre compte, vos applications et vos appareils ?\nSaisissez votre mot de passe pour confirmer :'); if (!pw) return;
+  try { await api('POST', '/api/account/delete', { password: pw }); location.href = '/'; } catch (err) { $('accErr').style.color = ''; $('accErr').textContent = err.message; }
+};
+async function adminLoad() {
+  const d = await api('GET', '/api/admin/overview');
+  $('admInfo').textContent = d.users.length + ' compte(s) sur ' + d.maxUsers + ' · ' + d.totalApps + ' application(s) sur ' + d.maxTotalApps + ' · inscriptions ' + (d.signupsOpen ? 'ouvertes' : 'fermées');
+  const tb = $('admRows'); tb.replaceChildren();
+  for (const u of d.users) {
+    const tr = el('tr'); const cell = t => { const td = el('td'); td.append(t instanceof Node ? t : document.createTextNode(t)); tr.append(td); return td; };
+    cell(u.email + (u.isAdmin ? ' (admin)' : '') + (u.disabled ? ' · suspendu' : '')); cell(u.plan); cell(u.apps + ' / ' + u.maxApps); cell(String(u.down)); cell(String(u.devices)); cell(new Date(u.createdAt).toLocaleDateString('fr-FR'));
+    const td = el('td'); const b = (t, fn, cls) => { const x = el('button', 'btn ' + (cls || ''), t); x.onclick = fn; td.append(x); };
+    const run = async (fn) => { try { await fn(); $('admErr').textContent = ''; await adminLoad(); } catch (err) { $('admErr').textContent = err.message; } };
+    b('Quota', () => { const n = prompt('Nombre maximum d\'applications pour ' + u.email, u.maxApps); if (n !== null) run(() => api('PATCH', '/api/admin/users/' + u.id, { maxApps: Number(n) })); });
+    b('Forfait', () => { const n = prompt('Nom du forfait pour ' + u.email, u.plan); if (n) run(() => api('PATCH', '/api/admin/users/' + u.id, { plan: n })); });
+    if (!u.isAdmin) {
+      b(u.disabled ? 'Réactiver' : 'Suspendre', () => run(() => api('PATCH', '/api/admin/users/' + u.id, { disabled: !u.disabled })));
+      b('Mot de passe', () => { const n = prompt('Nouveau mot de passe pour ' + u.email + ' (8 caractères minimum)'); if (n) run(() => api('PATCH', '/api/admin/users/' + u.id, { password: n })); });
+      b('Supprimer', () => { if (confirm('Supprimer le compte ' + u.email + ' et toutes ses données ?')) run(() => api('DELETE', '/api/admin/users/' + u.id)); }, 'danger');
+    }
+    tr.append(td); tb.append(tr);
+  }
+}
+$('admin').onclick = async () => { try { await adminLoad(); $('admErr').textContent = ''; $('dlgAdmin').showModal(); } catch (err) { showMsg(err.message); } };
+$('admClose').onclick = () => $('dlgAdmin').close();
 
 // --- Modifier une application ---
 let editId = null;

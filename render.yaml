@@ -7,8 +7,14 @@ services:
     startCommand: node server.js
     healthCheckPath: /health
     envVars:
+      - key: ADMIN_EMAIL
+        sync: false   # e-mail du compte administrateur
       - key: ADMIN_PASSWORD
         sync: false
+      - key: SESSION_SECRET
+        sync: false   # chaîne aléatoire longue qui signe les connexions
+      - key: CONTACT_EMAIL
+        sync: false   # affiché dans les pages légales
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: APPS

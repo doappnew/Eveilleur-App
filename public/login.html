@@ -1,28 +1,70 @@
 <!DOCTYPE html>
 <html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Réveilleur · Connexion</title>
-<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#17133f"><meta name="apple-mobile-web-app-capable" content="yes"><link rel="stylesheet" href="/theme.css">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml"><link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/apple-touch-icon.png"><meta name="theme-color" content="#17133f"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="/theme.css">
 <style>
   .hero{min-height:100vh;display:grid;place-items:center;padding:20px}
   .hero::after{height:160px}
-  form{width:min(380px,100%);display:grid;gap:14px;padding:28px;border-radius:24px;background:rgba(18,15,56,.74);backdrop-filter:blur(16px);border:1px solid var(--glass-line);box-shadow:0 30px 70px -24px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.12)}
-  h1{margin:0;font-size:30px;font-weight:700;letter-spacing:-.02em}
-  p{margin:0;color:var(--muted);font-size:15px}
-  input,button{font:inherit;border-radius:12px;padding:13px 14px}
-  input{color:var(--ink);background:rgba(9,13,38,.65);border:1px solid var(--glass-line)}
-  button{position:relative;overflow:hidden;font-weight:650;cursor:pointer;color:#2a1a00;border:0;background:linear-gradient(180deg,#ffe08a,var(--sun) 55%,#ffa94a);box-shadow:0 0 24px -2px rgba(var(--sun-glow),.55),inset 0 1px 0 rgba(255,255,255,.6)}
-  button::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%)}
-  button:hover::after{transform:translateX(120%);transition:transform .7s}
+  .box{width:min(400px,100%);padding:28px;border-radius:24px;background:rgba(18,15,56,.78);backdrop-filter:blur(16px);border:1px solid var(--glass-line);box-shadow:0 30px 70px -24px rgba(0,0,0,.75),inset 0 1px 0 rgba(255,255,255,.12)}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:22px;letter-spacing:-.01em;margin-bottom:18px;color:var(--ink);text-decoration:none}
+  .brand svg{width:28px;height:28px;filter:drop-shadow(0 0 8px rgba(var(--sun-glow),.8))}
+  .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;margin-bottom:18px;border-radius:14px;background:rgba(9,13,38,.6)}
+  .tabs button{font:inherit;font-weight:600;color:var(--muted);background:none;border:0;border-radius:10px;padding:10px;cursor:pointer}
+  .tabs button[aria-selected=true]{color:var(--ink);background:rgba(255,255,255,.1)}
+  form{display:grid;gap:12px}
+  label{display:grid;gap:5px;font-size:13px;color:var(--muted)}
+  input[type=email],input[type=password]{font:inherit;font-size:16px;color:var(--ink);background:rgba(9,13,38,.65);border:1px solid var(--glass-line);border-radius:12px;padding:13px 14px}
+  .ck{display:flex;gap:10px;align-items:flex-start;font-size:13px;color:var(--muted)}
+  .ck input{margin-top:3px;accent-color:var(--sun)}
+  .ck a{color:var(--sun)}
+  .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
   .e{min-height:20px;color:var(--coral);font-size:14px}
+  .go{position:relative;overflow:hidden;font:inherit;font-weight:650;cursor:pointer;color:#2a1a00;border:0;border-radius:12px;padding:13px 14px;background:linear-gradient(180deg,#ffe08a,var(--sun) 55%,#ffa94a);box-shadow:0 0 24px -2px rgba(var(--sun-glow),.55),inset 0 1px 0 rgba(255,255,255,.6)}
+  .go::after{content:"";position:absolute;inset:0;background:linear-gradient(105deg,transparent 35%,rgba(255,255,255,.75) 50%,transparent 65%);transform:translateX(-120%)}
+  .go:hover::after{transform:translateX(120%);transition:transform .7s}
+  .go:disabled{opacity:.6}
+  .back{display:block;text-align:center;margin-top:16px;font-size:13px;color:var(--muted)}
+  [hidden]{display:none!important}
   @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head>
 <body data-mood="awake">
 <div class="hero"><div class="sky"></div><div class="sun" aria-hidden="true"></div>
-<form id="f"><h1>Réveilleur</h1><p>Connexion administrateur. Vous resterez connecté 6 mois sur cet appareil.</p>
-<input id="p" type="password" placeholder="Mot de passe" autocomplete="current-password" required autofocus aria-label="Mot de passe">
-<div class="e" id="e" role="alert"></div><button>Se connecter</button></form></div>
+<div class="box">
+  <a class="brand" href="/"><svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="19" r="8" fill="var(--sun)"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M2 21h4M26 21h4" stroke="var(--sun)" stroke-width="2.2" stroke-linecap="round"/></svg>Réveilleur</a>
+  <div class="tabs" role="tablist"><button role="tab" id="tIn" aria-selected="true">Connexion</button><button role="tab" id="tUp" aria-selected="false">Créer un compte</button></div>
+  <form id="f" novalidate>
+    <label>Adresse e-mail<input id="email" type="email" autocomplete="email" required></label>
+    <label>Mot de passe<input id="pw" type="password" autocomplete="current-password" required minlength="8"></label>
+    <div class="hp" aria-hidden="true"><label>Site web<input id="website" tabindex="-1" autocomplete="off"></label></div>
+    <label class="ck" id="acceptRow" hidden><input type="checkbox" id="accept"><span>J'accepte les <a href="/conditions" target="_blank">conditions d'utilisation</a> et la <a href="/confidentialite" target="_blank">politique de confidentialité</a>.</span></label>
+    <div class="e" id="e" role="alert"></div>
+    <button class="go" id="go">Se connecter</button>
+  </form>
+  <a class="back" href="/">Retour à l'accueil</a>
+</div></div>
 <script>
-document.getElementById('f').onsubmit=async e=>{e.preventDefault();
-const r=await fetch('/login',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({password:document.getElementById('p').value})});
-if(r.ok){location.href='/'}else{const j=await r.json().catch(()=>({}));document.getElementById('e').textContent=j.error||'Erreur'}};
-if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+const $ = id => document.getElementById(id);
+let signup = false;
+function mode(up) {
+  signup = up;
+  $('tIn').setAttribute('aria-selected', !up); $('tUp').setAttribute('aria-selected', up);
+  $('acceptRow').hidden = !up; $('go').textContent = up ? 'Créer mon compte' : 'Se connecter';
+  $('pw').autocomplete = up ? 'new-password' : 'current-password'; $('e').textContent = '';
+  history.replaceState(null, '', up ? '#inscription' : '#');
+}
+$('tIn').onclick = () => mode(false); $('tUp').onclick = () => mode(true);
+mode(location.hash === '#inscription');
+$('f').onsubmit = async e => {
+  e.preventDefault(); $('e').textContent = ''; $('go').disabled = true;
+  try {
+    const body = { email: $('email').value.trim(), password: $('pw').value };
+    if (signup) { body.accept = $('accept').checked; body.website = $('website').value; }
+    const r = await fetch(signup ? '/api/signup' : '/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) { location.href = '/app'; return; }
+    $('e').textContent = j.error || 'Erreur ' + r.status;
+  } catch { $('e').textContent = 'Connexion impossible. Vérifiez votre réseau.'; }
+  $('go').disabled = false;
+};
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
 </script></body></html>
