@@ -19,6 +19,9 @@ const ADMIN_EMAIL = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
 const CONTACT_EMAIL = (process.env.CONTACT_EMAIL || '').trim();
 const SESSION_SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update('rv-session:' + ADMIN_PASSWORD).digest('hex');
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
+const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const AI_ON = !!(GEMINI_API_KEY || ANTHROPIC_API_KEY);
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE_TARGETS === '1'; // tests locaux uniquement
 const STORE_URL = process.env.STORE_URL || '';
@@ -323,17 +326,29 @@ function record(u, a, r) {
   touch(u);
 }
 async function diagnose(u, a) { // réservé au compte administrateur (consomme votre clé API)
-  if (!ANTHROPIC_API_KEY) return;
+  if (!AI_ON) return;
   const recent = (a.history || []).slice(-6).map(h => `${new Date(h.t).toISOString()} ok=${h.ok} code=${h.code} ms=${h.ms} erreur=${h.err || '-'}`).join('\n');
   const prompt = `Tu es un assistant DevOps. Une application web ne répond plus malgré des appels réguliers.\nURL : ${a.url}\nDerniers contrôles :\n${recent}\n\nEn français, en 4 phrases maximum, donne les causes les plus probables et les vérifications à faire en priorité (hébergeur, logs, variables d'environnement, base de données, quota gratuit). Sois concret.`;
   try {
-    const res = await fetch('https://api.anthropic.com/v1/messages', {
-      method: 'POST', headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-      body: JSON.stringify({ model: AI_MODEL, max_tokens: 400, messages: [{ role: 'user', content: prompt }] }), signal: AbortSignal.timeout(30_000),
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const j = await res.json();
-    a.diagnosis = (j.content?.[0]?.text || '').trim().slice(0, 1500) || null; a.diagnosisAt = Date.now(); touch(u);
+    let text = '';
+    if (GEMINI_API_KEY) {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(GEMINI_MODEL)}:generateContent`, {
+        method: 'POST', headers: { 'x-goog-api-key': GEMINI_API_KEY, 'content-type': 'application/json' },
+        body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: prompt }] }], generationConfig: { maxOutputTokens: 600, temperature: 0.3 } }), signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error('Gemini HTTP ' + res.status);
+      const j = await res.json();
+      text = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+    } else {
+      const res = await fetch('https://api.anthropic.com/v1/messages', {
+        method: 'POST', headers: { 'x-api-key': ANTHROPIC_API_KEY, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
+        body: JSON.stringify({ model: AI_MODEL, max_tokens: 400, messages: [{ role: 'user', content: prompt }] }), signal: AbortSignal.timeout(30_000),
+      });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const j = await res.json();
+      text = j.content?.[0]?.text || '';
+    }
+    a.diagnosis = text.trim().slice(0, 1500) || null; a.diagnosisAt = Date.now(); touch(u);
   } catch (e) { console.error('Diagnostic IA indisponible :', e.message); }
 }
 
@@ -460,7 +475,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'GET' && (p === '/app' || p === '/index.html')) return send(res, 200, html('index.html'), 'text/html; charset=utf-8');
 
     if (req.method === 'GET' && p === '/api/apps') {
-      return send(res, 200, { apps: me.apps.map(publicView), aiEnabled: !!ANTHROPIC_API_KEY && !!me.isAdmin, me: meView(me),
+      return send(res, 200, { apps: me.apps.map(publicView), aiEnabled: AI_ON && !!me.isAdmin, me: meView(me),
         push: { available: !!VAPID, publicKey: VAPID ? VAPID.pub : null, devices: me.subs.length } });
     }
     if (req.method === 'POST' && p === '/api/apps') {

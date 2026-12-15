@@ -15,6 +15,8 @@ services:
         sync: false   # chaîne aléatoire longue qui signe les connexions
       - key: CONTACT_EMAIL
         sync: false   # affiché dans les pages légales
+      - key: GEMINI_API_KEY
+        sync: false   # diagnostic IA (administrateur)
       - key: ANTHROPIC_API_KEY
         sync: false
       - key: APPS

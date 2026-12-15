@@ -22,7 +22,7 @@ Collez l'adresse de vos applications : Réveilleur les appelle toutes les 5 à 1
 | `DEFAULT_MAX_APPS` | Applications par compte gratuit (défaut 5). |
 | `MAX_USERS` / `MAX_TOTAL_APPS` | Capacité globale (défaut 2000 comptes / 600 applications). |
 | `SIGNUPS_OPEN` | `0` ferme les inscriptions. |
-| `ANTHROPIC_API_KEY` | Facultatif, active le diagnostic IA |
+| `GEMINI_API_KEY` | Facultatif, active le diagnostic IA (Gemini). `GEMINI_MODEL` change le modèle (défaut gemini-2.5-flash). `ANTHROPIC_API_KEY` sert de solution de secours. |
 | `APPS` | Facultatif : adresses séparées par des virgules, rechargées à chaque démarrage |
 | `STORE_URL`, `STORE_SECRET` | Stockage durable dans Supabase (fonction Edge `store`) : applications, historique, appareils |
 | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` | Clés des notifications push (cloche) |
