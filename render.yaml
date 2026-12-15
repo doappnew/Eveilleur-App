@@ -13,3 +13,11 @@ services:
         sync: false
       - key: APPS
         sync: false   # liste d'adresses séparées par des virgules, rechargée à chaque démarrage
+      - key: STORE_URL
+        sync: false   # adresse de la fonction Supabase « store » (stockage durable)
+      - key: STORE_SECRET
+        sync: false
+      - key: VAPID_PUBLIC_KEY
+        sync: false   # clés des notifications push
+      - key: VAPID_PRIVATE_KEY
+        sync: false

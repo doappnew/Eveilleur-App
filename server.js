@@ -17,6 +17,12 @@ const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
 const ANTHROPIC_API_KEY = process.env.ANTHROPIC_API_KEY || '';
 const AI_MODEL = process.env.AI_MODEL || 'claude-haiku-5-5';
 const ALLOW_PRIVATE = process.env.ALLOW_PRIVATE_TARGETS === '1'; // tests locaux uniquement
+const STORE_URL = process.env.STORE_URL || '';       // fonction Supabase de stockage durable
+const STORE_SECRET = process.env.STORE_SECRET || '';
+const VAPID_PUBLIC_KEY = process.env.VAPID_PUBLIC_KEY || '';   // notifications push
+const VAPID_PRIVATE_KEY = process.env.VAPID_PRIVATE_KEY || '';
+const VAPID_SUBJECT = process.env.VAPID_SUBJECT || 'https://reveilleur.onrender.com';
+const REMINDER_MS = 3 * 3600_000; // rappel toutes les 3 h tant que l'application est en panne
 
 const MAX_APPS = 200;
 const MAX_CONCURRENCY = 5;
@@ -33,16 +39,28 @@ if (!ADMIN_PASSWORD || ADMIN_PASSWORD.length < 8) {
   process.exit(1);
 }
 
-// ---------- Stockage (écriture atomique) ----------
+// ---------- Stockage (fichier local + Supabase) ----------
 fs.mkdirSync(DATA_DIR, { recursive: true });
 const DATA_FILE = path.join(DATA_DIR, 'apps.json');
+const REMOTE = !!(STORE_URL && STORE_SECRET);
 let apps = [];
+let subs = []; // appareils abonnés aux notifications
+
+const snapshot = () => ({ apps: apps.map(({ _running, ...a }) => a), subs });
+
+function adopt(state) { // fusionne un état (fichier ou Supabase) dans la mémoire
+  if (!state) return;
+  const incomingApps = Array.isArray(state) ? state : (state.apps || []);
+  for (const ra of incomingApps) {
+    if (!ra || !ra.url || apps.some(a => a.url === ra.url)) continue;
+    delete ra._running; apps.push(ra);
+  }
+  for (const sb of (state.subs || [])) if (sb && sb.endpoint && !subs.some(x => x.endpoint === sb.endpoint)) subs.push(sb);
+}
 
 function load() {
   try {
-    const raw = fs.readFileSync(DATA_FILE, 'utf8');
-    const parsed = JSON.parse(raw);
-    if (Array.isArray(parsed)) apps = parsed;
+    adopt(JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')));
   } catch (e) {
     if (e.code !== 'ENOENT') {
       // fichier corrompu : on le garde de côté plutôt que de l'écraser
@@ -59,16 +77,50 @@ function saveSoon() {
 function saveNow() {
   try {
     const tmp = DATA_FILE + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(apps));
+    fs.writeFileSync(tmp, JSON.stringify(snapshot()));
     fs.renameSync(tmp, DATA_FILE);
   } catch (e) {
     console.error('Sauvegarde impossible :', e.message);
   }
+  remoteSoon();
 }
-load();
 
-// Amorçage : APPS="https://a.exemple.com, https://b.exemple.com" (utile sans disque persistant)
-(function seedFromEnv() {
+// Supabase : on ne réécrit JAMAIS l'état distant avant de l'avoir lu avec succès (évite de l'effacer par erreur).
+let remoteReady = !REMOTE, remoteTimer = null, remoteBusy = false;
+async function remoteFetch(method, body, timeout = 15_000) {
+  const res = await fetch(STORE_URL + '?key=state', {
+    method, headers: { 'x-store-secret': STORE_SECRET, 'content-type': 'application/json' },
+    body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(timeout),
+  });
+  if (!res.ok) throw new Error('stockage HTTP ' + res.status);
+  return res.json();
+}
+function remoteSoon(delay = 4_000) {
+  if (!REMOTE || !remoteReady || remoteTimer) return;
+  remoteTimer = setTimeout(async () => {
+    remoteTimer = null;
+    if (remoteBusy) return remoteSoon();
+    remoteBusy = true;
+    try { await remoteFetch('PUT', { value: snapshot() }); }
+    catch (e) { console.error('Sauvegarde Supabase échouée :', e.message); remoteSoon(30_000); }
+    finally { remoteBusy = false; }
+  }, delay);
+}
+async function remoteLoad() {
+  if (!REMOTE) return true;
+  try {
+    const { value } = await remoteFetch('GET');
+    adopt(value); remoteReady = true;
+    console.log(`Supabase : état chargé (${apps.length} application(s), ${subs.length} appareil(s))`);
+    saveNow(); return true;
+  } catch (e) {
+    console.error('Chargement Supabase impossible (nouvel essai dans 30 s) :', e.message);
+    setTimeout(remoteLoad, 30_000); return false;
+  }
+}
+
+// Amorçage : APPS="https://a.exemple.com, https://b.exemple.com"
+function seedFromEnv() {
   const list = (process.env.APPS || '').split(/[\s,;]+/).filter(Boolean);
   let added = 0;
   for (const raw of list) {
@@ -80,7 +132,10 @@ load();
     added++;
   }
   if (added) { saveNow(); console.log(added + ' application(s) ajoutée(s) depuis APPS'); }
-})();
+}
+let ready = false; // le planificateur attend la fin du chargement
+load();
+(async () => { await remoteLoad(); seedFromEnv(); ready = true; })();
 
 // ---------- Sécurité des cibles (anti-SSRF) ----------
 function isPrivateIp(ip) {
@@ -108,6 +163,60 @@ async function assertPublicTarget(urlStr) {
   if (!addrs.length || addrs.some(a => isPrivateIp(a.address))) throw new Error('Adresse non publique refusée');
   return u;
 }
+
+// ---------- Notifications push (Web Push, RFC 8291 + VAPID RFC 8292) ----------
+const b64u = buf => Buffer.from(buf).toString('base64url');
+const unb64u = str => Buffer.from(str, 'base64url');
+const VAPID = (() => {
+  if (!VAPID_PUBLIC_KEY || !VAPID_PRIVATE_KEY) return null;
+  try {
+    const pub = unb64u(VAPID_PUBLIC_KEY);
+    if (pub.length !== 65 || pub[0] !== 4) throw new Error('clé publique invalide');
+    const key = crypto.createPrivateKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)), d: VAPID_PRIVATE_KEY }, format: 'jwk' });
+    return { key, pub: VAPID_PUBLIC_KEY };
+  } catch (e) { console.error('Clés VAPID invalides :', e.message); return null; }
+})();
+
+function vapidHeader(endpoint) {
+  const head = b64u(JSON.stringify({ typ: 'JWT', alg: 'ES256' }));
+  const body = b64u(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: VAPID_SUBJECT }));
+  const sig = crypto.sign('sha256', Buffer.from(head + '.' + body), { key: VAPID.key, dsaEncoding: 'ieee-p1363' });
+  return `vapid t=${head}.${body}.${b64u(sig)}, k=${VAPID.pub}`;
+}
+function encryptPayload(sub, payload) {
+  const uaPub = unb64u(sub.keys.p256dh), auth = unb64u(sub.keys.auth);
+  const ecdh = crypto.createECDH('prime256v1'); ecdh.generateKeys();
+  const asPub = ecdh.getPublicKey();
+  const secret = ecdh.computeSecret(uaPub);
+  const ikm = Buffer.from(crypto.hkdfSync('sha256', secret, auth, Buffer.concat([Buffer.from('WebPush: info\0'), uaPub, asPub]), 32));
+  const salt = crypto.randomBytes(16);
+  const cek = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(crypto.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const cipher = crypto.createCipheriv('aes-128-gcm', cek, nonce);
+  const data = Buffer.concat([cipher.update(Buffer.concat([Buffer.from(JSON.stringify(payload)), Buffer.from([2])])), cipher.final(), cipher.getAuthTag()]);
+  const rs = Buffer.alloc(4); rs.writeUInt32BE(4096);
+  return Buffer.concat([salt, rs, Buffer.from([65]), asPub, data]);
+}
+async function sendPush(sub, payload) {
+  if (!VAPID) return 'off';
+  try {
+    await assertPublicTarget(sub.endpoint);
+    const res = await fetch(sub.endpoint, {
+      method: 'POST',
+      headers: { Authorization: vapidHeader(sub.endpoint), 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: '86400', Urgency: 'high' },
+      body: encryptPayload(sub, payload), signal: AbortSignal.timeout(15_000),
+    });
+    if (res.status === 404 || res.status === 410) { subs = subs.filter(x => x !== sub); saveSoon(); return 'gone'; }
+    if (!res.ok) { console.error('Push refusé (' + new URL(sub.endpoint).host + ') HTTP ' + res.status); return 'error'; }
+    return 'ok';
+  } catch (e) { console.error('Push impossible :', e.message); return 'error'; }
+}
+async function notifyAll(payload) {
+  const out = { sent: 0, failed: 0 };
+  for (const sub of [...subs]) (await sendPush(sub, payload)) === 'ok' ? out.sent++ : out.failed++;
+  return out;
+}
+const dur = ms => { const m = Math.round(ms / 60000); return m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + String(m % 60).padStart(2, '0'); };
 
 // ---------- Ping ----------
 async function pingOnce(urlStr) {
@@ -145,11 +254,12 @@ const isAwake = code => code < 500;
 async function checkApp(a) {
   if (a._running) return;
   a._running = true;
+  const checkedUrl = a.url;
   let result = null;
   try {
     for (let attempt = 0; attempt <= RETRY_DELAYS_MS.length; attempt++) {
       try {
-        const r = await pingOnce(a.url);
+        const r = await pingOnce(checkedUrl);
         result = { ok: isAwake(r.code), code: r.code, ms: r.ms, err: isAwake(r.code) ? null : 'HTTP ' + r.code };
       } catch (e) {
         const msg = e.name === 'AbortError' ? 'Délai dépassé (' + REQUEST_TIMEOUT_MS / 1000 + ' s)' : (e.cause?.code || e.message || 'Erreur réseau');
@@ -158,15 +268,16 @@ async function checkApp(a) {
       if (result.ok || attempt === RETRY_DELAYS_MS.length) break;
       await sleep(RETRY_DELAYS_MS[attempt]);
     }
-    record(a, result);
+    if (a.url === checkedUrl) record(a, result);
   } finally {
     a._running = false;
   }
-  if (!result.ok && a.consecutiveFailures === DIAGNOSIS_AFTER_FAILURES) diagnose(a).catch(() => {});
+  if (a.url === checkedUrl && !result.ok && a.consecutiveFailures === DIAGNOSIS_AFTER_FAILURES) diagnose(a).catch(() => {});
 }
 
 function record(a, r) {
   const now = Date.now();
+  const prev = a.status;
   a.lastCheck = now;
   a.totalChecks = (a.totalChecks || 0) + 1;
   if (r.ok) {
@@ -185,6 +296,17 @@ function record(a, r) {
   a.history = (a.history || []);
   a.history.push({ t: now, ok: r.ok, code: r.code, ms: r.ms, err: r.err });
   if (a.history.length > HISTORY_SIZE) a.history = a.history.slice(-HISTORY_SIZE);
+  // Alertes : panne confirmée (3 tentatives), retour à la normale, rappel toutes les 3 h
+  if (!r.ok && prev !== 'down') {
+    a.downSince = now; a.lastNotified = now; a.notifiedDown = true;
+    notifyAll({ kind: 'down', tag: a.id, url: '/', title: '⚠️ ' + a.name + ' ne répond pas', body: (r.err || 'Aucune réponse') + '. Réveilleur continue d\'essayer.' }).catch(() => {});
+  } else if (!r.ok && now - (a.lastNotified || 0) >= REMINDER_MS) {
+    a.lastNotified = now;
+    notifyAll({ kind: 'down', tag: a.id, url: '/', title: '⚠️ ' + a.name + ' est toujours en panne', body: 'En panne depuis ' + dur(now - (a.downSince || now)) + '.' }).catch(() => {});
+  } else if (r.ok && prev === 'down') {
+    if (a.notifiedDown) notifyAll({ kind: 'up', tag: a.id, url: '/', title: '✅ ' + a.name + ' est de nouveau éveillée', body: 'Elle a été en panne pendant ' + dur(now - (a.downSince || now)) + '.' }).catch(() => {});
+    a.notifiedDown = false; a.downSince = null;
+  }
   saveSoon();
 }
 
@@ -214,6 +336,7 @@ async function diagnose(a) {
 // ---------- Planificateur ----------
 let active = 0;
 async function tick() {
+  if (!ready) return;
   const now = Date.now();
   const due = apps
     .filter(a => a.enabled && !a._running && now - (a.lastCheck || 0) >= a.intervalMin * 60_000)
@@ -336,7 +459,7 @@ const server = http.createServer(async (req, res) => {
       return send(res, 200, fs.readFileSync(path.join(__dirname, 'public', 'index.html')), 'text/html; charset=utf-8');
     }
     if (req.method === 'GET' && p === '/api/apps') {
-      return send(res, 200, { apps: apps.map(publicView), aiEnabled: !!ANTHROPIC_API_KEY });
+      return send(res, 200, { apps: apps.map(publicView), aiEnabled: !!ANTHROPIC_API_KEY, push: { available: !!VAPID, publicKey: VAPID ? VAPID.pub : null, devices: subs.length, durable: REMOTE && remoteReady } });
     }
     if (req.method === 'POST' && p === '/api/apps') {
       if (apps.length >= MAX_APPS) return send(res, 400, { error: 'Limite de ' + MAX_APPS + ' applications atteinte' });
@@ -352,6 +475,27 @@ const server = http.createServer(async (req, res) => {
       apps.push(a); saveSoon(); setTimeout(() => tick().catch(() => {}), 100);
       return send(res, 201, publicView(a));
     }
+    if (p === '/api/push/subscribe' && req.method === 'POST') {
+      if (!VAPID) return send(res, 400, { error: 'Les notifications ne sont pas configurées sur le serveur' });
+      const b = await readJson(req); const sb = b.subscription || {};
+      if (typeof sb.endpoint !== 'string' || !(ALLOW_PRIVATE ? /^https?:\/\// : /^https:\/\//).test(sb.endpoint) || sb.endpoint.length > 700 ||
+          typeof sb.keys?.p256dh !== 'string' || typeof sb.keys?.auth !== 'string') return send(res, 400, { error: 'Abonnement invalide' });
+      await assertPublicTarget(sb.endpoint);
+      const entry = { endpoint: sb.endpoint, keys: { p256dh: sb.keys.p256dh, auth: sb.keys.auth }, device: String(b.device || 'Appareil').slice(0, 60), createdAt: Date.now() };
+      const idx = subs.findIndex(x => x.endpoint === entry.endpoint);
+      if (idx >= 0) { entry.createdAt = subs[idx].createdAt; subs[idx] = entry; } else { if (subs.length >= 20) subs.shift(); subs.push(entry); }
+      saveSoon();
+      return send(res, 200, { ok: true, devices: subs.length });
+    }
+    if (p === '/api/push/unsubscribe' && req.method === 'POST') {
+      const b = await readJson(req); subs = subs.filter(x => x.endpoint !== b.endpoint); saveSoon();
+      return send(res, 200, { ok: true, devices: subs.length });
+    }
+    if (p === '/api/push/test' && req.method === 'POST') {
+      if (!VAPID) return send(res, 400, { error: 'Les notifications ne sont pas configurées sur le serveur' });
+      const out = await notifyAll({ kind: 'test', tag: 'test', url: '/', title: '🔔 Notification de test', body: 'Tout fonctionne : vous serez prévenu ici dès qu\'une application ne répond plus.' });
+      return send(res, 200, { ...out, devices: subs.length });
+    }
     const m = p.match(/^\/api\/apps\/([0-9a-f-]{36})(\/check)?$/);
     if (m) {
       const a = apps.find(x => x.id === m[1]);
@@ -366,6 +510,15 @@ const server = http.createServer(async (req, res) => {
         if (typeof b.enabled === 'boolean') { a.enabled = b.enabled; if (b.enabled) a.lastCheck = 0; }
         if (b.intervalMin !== undefined) a.intervalMin = cleanInterval(b.intervalMin);
         if (b.name !== undefined) a.name = cleanName(b.name) || a.name;
+        if (b.url !== undefined) {
+          const n = (await assertPublicTarget(String(b.url).trim())).toString();
+          if (n !== a.url) {
+            if (apps.some(x => x !== a && x.url === n)) return send(res, 409, { error: 'Cette adresse est déjà enregistrée' });
+            Object.assign(a, { url: n, status: 'pending', lastCheck: 0, totalChecks: 0, upChecks: 0, consecutiveFailures: 0, history: [],
+              lastCode: null, lastLatency: null, lastError: null, diagnosis: null, notifiedDown: false, downSince: null });
+            setTimeout(() => tick().catch(() => {}), 100);
+          }
+        }
         saveSoon();
         return send(res, 200, publicView(a));
       }
@@ -378,7 +531,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => console.log(`Réveilleur actif sur le port ${PORT} — ${apps.length} application(s)`));
 
-function shutdown() { clearTimeout(saveTimer); saveNow(); server.close(() => process.exit(0)); setTimeout(() => process.exit(0), 3000); }
+async function shutdown() {
+  clearTimeout(saveTimer); saveNow();
+  if (REMOTE && remoteReady) { try { await remoteFetch('PUT', { value: snapshot() }, 6_000); } catch {} }
+  process.exit(0);
+}
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 process.on('unhandledRejection', e => console.error('Rejet non géré :', e));

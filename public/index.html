@@ -80,7 +80,22 @@
   .m b{display:block;color:var(--ink);font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
   .err{margin-top:10px;font-size:13px;color:#ffb3b3}
   .diag{margin-top:12px;padding:12px;border-radius:12px;font-size:14px;background:rgba(9,13,38,.5);border-left:3px solid var(--sun);white-space:pre-wrap}
-  .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}.acts .go{grid-column:1/-1;padding:11px 14px}
+  .acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:16px}.acts .go{grid-column:1/-1;padding:11px 14px}
+  .acts .btn:not(.go){padding:8px 6px}
+  dialog{width:min(420px,92vw);padding:24px;border-radius:22px;color:var(--ink);background:rgba(18,15,56,.97);border:1px solid var(--glass-line);box-shadow:0 30px 80px -20px rgba(0,0,0,.8)}
+  dialog::backdrop{background:rgba(5,7,24,.7);backdrop-filter:blur(5px)}
+  dialog h2{margin:0 0 4px;font-size:22px;letter-spacing:-.01em}
+  dialog p{margin:0 0 14px;color:var(--muted);font-size:14px}
+  dialog label{display:grid;gap:5px;margin-bottom:12px;font-size:13px;color:var(--muted)}
+  dialog input,dialog select{font:inherit;color:var(--ink);background:rgba(9,13,38,.7);border:1px solid var(--glass-line);border-radius:12px;padding:12px 14px}
+  .row{display:flex;gap:10px;justify-content:flex-end;margin-top:8px;flex-wrap:wrap}
+  .dlg-err{min-height:20px;color:var(--coral);font-size:13px;margin:-4px 0 6px}
+  .status-line{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:14px;background:rgba(9,13,38,.6);margin-bottom:14px;font-size:14px}
+  .status-line i{width:10px;height:10px;border-radius:50%;background:var(--lav);flex:none}
+  .status-line.on i{background:var(--sun);box-shadow:0 0 10px var(--sun)}
+  .status-line.bad i{background:var(--coral)}
+  #bell.on svg{filter:drop-shadow(0 0 5px var(--sun))}
+  #bell svg{width:16px;height:16px;vertical-align:-3px;margin-right:6px}
   .empty{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--muted);border:1px dashed var(--glass-line);border-radius:20px}
   .empty strong{display:block;color:var(--ink);font-size:20px;margin-bottom:6px}
   .toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,30px);opacity:0;pointer-events:none;background:rgba(18,15,56,.95);border:1px solid rgba(var(--sun-glow),.5);color:var(--ink);padding:11px 18px;border-radius:999px;box-shadow:0 0 30px -4px rgba(var(--sun-glow),.5);transition:.35s cubic-bezier(.2,.9,.3,1.2);z-index:9}
@@ -98,7 +113,7 @@
         <svg viewBox="0 0 32 32" aria-hidden="true"><circle cx="16" cy="19" r="8" fill="var(--sun)"/><path d="M16 3v4M5 9l3 3M27 9l-3 3M2 21h4M26 21h4" stroke="var(--sun)" stroke-width="2.2" stroke-linecap="round"/></svg>
         Réveilleur
       </div>
-      <div class="bar"><button class="btn out" id="install" hidden>Installer l'application</button><button class="btn out" id="out">Se déconnecter</button></div>
+      <div class="bar"><button class="btn out" id="bell" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 8 3 8H3s3-1 3-8"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span>Notifications</span></button><button class="btn out" id="install" hidden>Installer l'application</button><button class="btn out" id="out">Se déconnecter</button></div>
     </div>
     <div class="hero-body">
       <h1 id="headline">Chargement…</h1>
@@ -120,12 +135,35 @@
   <p class="msg" id="msg" role="alert"></p>
   <section class="grid" id="list" aria-live="polite"></section>
 </main>
+<dialog id="dlgEdit">
+  <form method="dialog" id="fEdit">
+    <h2>Modifier l'application</h2>
+    <p>Si vous changez l'adresse, l'historique repart de zéro et un nouveau réveil est lancé.</p>
+    <label>Nom<input id="eName" maxlength="80" required></label>
+    <label>Adresse<input id="eUrl" required inputmode="url" autocomplete="off"></label>
+    <label>Fréquence des réveils<select id="eInt"><option value="5">Toutes les 5 min</option><option value="10">Toutes les 10 min</option><option value="14">Toutes les 14 min</option></select></label>
+    <div class="dlg-err" id="eErr" role="alert"></div>
+    <div class="row"><button type="button" class="btn" id="eCancel">Annuler</button><button class="btn go" id="eSave" type="submit">Enregistrer</button></div>
+  </form>
+</dialog>
+<dialog id="dlgNotif">
+  <h2>Notifications</h2>
+  <p>Recevez une alerte sur ce téléphone dès qu'une application ne répond plus, puis quand elle revient.</p>
+  <div class="status-line" id="nStatus"><i></i><span></span></div>
+  <div class="dlg-err" id="nErr" role="alert"></div>
+  <div class="row">
+    <button class="btn" id="nClose">Fermer</button>
+    <button class="btn danger" id="nOff" hidden>Désactiver ici</button>
+    <button class="btn" id="nTest" hidden>Envoyer un test</button>
+    <button class="btn go" id="nOn" hidden>Activer</button>
+  </div>
+</dialog>
 <div class="toast" id="toast" role="status"></div>
 
 <script>
 const $ = id => document.getElementById(id);
 const CIRC = 188.5;
-let apps = [], aiEnabled = false;
+let apps = [], aiEnabled = false, pushInfo = {};
 const cards = new Map();
 
 async function api(method, url, body) {
@@ -156,11 +194,12 @@ function build(a) {
   const vLat = mk('Réponse'), vUp = mk('Disponibilité'), vInt = mk('Fréquence');
   const err = el('div', 'err'), diag = el('div', 'diag');
   const acts = el('div', 'acts');
-  const bGo = el('button', 'btn go', 'Réveiller maintenant'), bPause = el('button', 'btn'), bDel = el('button', 'btn danger', 'Supprimer');
+  const bGo = el('button', 'btn go', 'Réveiller maintenant'), bEdit = el('button', 'btn', 'Modifier'), bPause = el('button', 'btn'), bDel = el('button', 'btn danger', 'Supprimer');
   bGo.onclick = async () => { try { await api('POST', '/api/apps/' + a.id + '/check'); toast('Réveil lancé'); setTimeout(refresh, 1500); } catch (e) { showMsg(e.message); } };
   bPause.onclick = () => act(() => api('PATCH', '/api/apps/' + a.id, { enabled: !c._a.enabled }), c._a.enabled ? 'Mise en pause' : 'Réveils repris');
   bDel.onclick = () => { if (confirm('Supprimer « ' + c._a.name + ' » ?')) act(() => api('DELETE', '/api/apps/' + a.id), 'Application supprimée'); };
-  acts.append(bGo, bPause, bDel);
+  bEdit.onclick = () => openEdit(c._a);
+  acts.append(bGo, bEdit, bPause, bDel);
   c.append(head, state, bars, m, err, diag, acts);
   c._r = { name, url, sb, sn, bars, vLat, vUp, vInt, err, diag, bGo, bPause, prog: ring.querySelector('.prog') };
   return c;
@@ -239,12 +278,12 @@ function tick() {
     'Dernier réveil ' + ago(last) + (soon && soon.rest > 0 ? ' · prochain dans ' + left(soon.rest) : '');
 }
 function showMsg(t, ok) { const m = $('msg'); m.textContent = t || ''; m.className = 'msg' + (ok ? ' ok' : ''); }
-async function refresh() { try { const d = await api('GET', '/api/apps'); apps = d.apps; aiEnabled = d.aiEnabled; render(); } catch (e) { showMsg(e.message); } }
+async function refresh() { try { const d = await api('GET', '/api/apps'); apps = d.apps; aiEnabled = d.aiEnabled; pushInfo = d.push || {}; render(); pushInit(); } catch (e) { showMsg(e.message); } }
 async function act(fn, okText) { try { await fn(); showMsg(''); if (okText) toast(okText); } catch (e) { showMsg(e.message); } refresh(); }
 
 $('f').onsubmit = async e => {
   e.preventDefault();
-  let url = $('url').value.trim(); if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+  let url = $('url').value.trim(); if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = 'https://' + url;
   try {
     await api('POST', '/api/apps', { name: $('name').value, url, intervalMin: $('interval').value });
     $('name').value = ''; $('url').value = ''; showMsg(''); toast('Application ajoutée, premier réveil lancé');
@@ -253,6 +292,76 @@ $('f').onsubmit = async e => {
 };
 $('out').onclick = async () => { await fetch('/logout', { method: 'POST' }); location.href = '/login'; };
 refresh(); setInterval(refresh, 8000); setInterval(tick, 1000);
+
+// --- Modifier une application ---
+let editId = null;
+function openEdit(a) {
+  editId = a.id; $('eName').value = a.name; $('eUrl').value = a.url; $('eErr').textContent = '';
+  const sel = $('eInt'); if (![...sel.options].some(o => +o.value === a.intervalMin)) sel.append(new Option('Toutes les ' + a.intervalMin + ' min', a.intervalMin));
+  sel.value = a.intervalMin; $('dlgEdit').showModal();
+}
+$('eCancel').onclick = () => $('dlgEdit').close();
+$('fEdit').onsubmit = async e => {
+  e.preventDefault(); $('eSave').disabled = true;
+  try {
+    let url = $('eUrl').value.trim(); if (url && !/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = 'https://' + url;
+    await api('PATCH', '/api/apps/' + editId, { name: $('eName').value, url, intervalMin: $('eInt').value });
+    $('dlgEdit').close(); toast('Modifications enregistrées'); refresh(); setTimeout(refresh, 3000);
+  } catch (err) { $('eErr').textContent = err.message; }
+  $('eSave').disabled = false;
+};
+
+// --- Notifications sur le téléphone ---
+const pushOk = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const isStandalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+const key2arr = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+const deviceName = () => { const u = navigator.userAgent; const os = /android/i.test(u) ? 'Android' : /iphone/i.test(u) ? 'iPhone' : /ipad/i.test(u) ? 'iPad' : /windows/i.test(u) ? 'Windows' : /mac/i.test(u) ? 'Mac' : 'Appareil'; return os + (/firefox/i.test(u) ? ' · Firefox' : /edg/i.test(u) ? ' · Edge' : /chrome/i.test(u) ? ' · Chrome' : /safari/i.test(u) ? ' · Safari' : ''); };
+async function currentSub() { try { const reg = await navigator.serviceWorker.ready; return await reg.pushManager.getSubscription(); } catch { return null; } }
+let pushInited = false;
+async function pushInit() {
+  if (!pushInfo.available) { $('bell').hidden = true; return; }
+  $('bell').hidden = false;
+  if (!pushOk) return;
+  const sub = await currentSub();
+  $('bell').classList.toggle('on', !!sub && Notification.permission === 'granted');
+  if (!pushInited && sub && Notification.permission === 'granted') { // répare l'abonnement si le serveur l'a perdu
+    pushInited = true; api('POST', '/api/push/subscribe', { subscription: sub.toJSON(), device: deviceName() }).catch(() => {});
+  }
+}
+async function notifState() {
+  const st = $('nStatus'), txt = st.querySelector('span'); st.className = 'status-line';
+  for (const b of ['nOn', 'nTest', 'nOff']) $(b).hidden = true; $('nErr').textContent = ''; $('nErr').style.color = '';
+  if (isIOS && !isStandalone) { st.classList.add('bad'); txt.textContent = 'Sur iPhone, installez d\'abord l\'application : Partager, puis « Sur l\'écran d\'accueil ». Ouvrez-la ensuite depuis l\'icône.'; return; }
+  if (!pushOk) { st.classList.add('bad'); txt.textContent = 'Ce navigateur ne gère pas les notifications.'; return; }
+  if (Notification.permission === 'denied') { st.classList.add('bad'); txt.textContent = 'Notifications bloquées. Autorisez-les dans les réglages du navigateur pour ce site.'; return; }
+  const sub = await currentSub();
+  if (sub && Notification.permission === 'granted') { st.classList.add('on'); txt.textContent = 'Activées sur cet appareil (' + (pushInfo.devices || 1) + ' appareil' + ((pushInfo.devices || 1) > 1 ? 's' : '') + ' au total).'; $('nTest').hidden = false; $('nOff').hidden = false; }
+  else { txt.textContent = 'Désactivées sur cet appareil.'; $('nOn').hidden = false; }
+}
+$('bell').onclick = async () => { await notifState(); $('dlgNotif').showModal(); };
+$('nClose').onclick = () => $('dlgNotif').close();
+$('nOn').onclick = async () => {
+  $('nOn').disabled = true;
+  try {
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') throw new Error('Autorisation refusée.');
+    const reg = await navigator.serviceWorker.ready;
+    const sub = (await reg.pushManager.getSubscription()) || await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key2arr(pushInfo.publicKey) });
+    await api('POST', '/api/push/subscribe', { subscription: sub.toJSON(), device: deviceName() });
+    toast('Notifications activées'); await refresh(); await notifState();
+  } catch (e) { $('nErr').textContent = e.message; }
+  $('nOn').disabled = false;
+};
+$('nTest').onclick = async () => {
+  $('nTest').disabled = true;
+  try { const r = await api('POST', '/api/push/test', {}); $('nErr').style.color = r.sent ? 'var(--sun)' : ''; $('nErr').textContent = r.sent ? 'Test envoyé : la notification arrive dans quelques secondes.' : 'Envoi échoué. Réessayez, ou désactivez puis réactivez les notifications.'; }
+  catch (e) { $('nErr').textContent = e.message; }
+  $('nTest').disabled = false;
+};
+$('nOff').onclick = async () => {
+  try { const sub = await currentSub(); if (sub) { await api('POST', '/api/push/unsubscribe', { endpoint: sub.endpoint }); await sub.unsubscribe(); } toast('Notifications désactivées ici'); await refresh(); await notifState(); }
+  catch (e) { $('nErr').textContent = e.message; }
+};
 
 // --- Installation comme application ---
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
