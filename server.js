@@ -161,6 +161,7 @@ async function ensureAdmin() {
   if (!a.isAdmin) { a.isAdmin = true; a.plan = 'admin'; a.maxApps = Math.max(a.maxApps, 5000); touch(a); }
   return a;
 }
+let legacyMigrated = false;
 async function migrateLegacy(admin) {
   if (!legacyState) return;
   const incoming = Array.isArray(legacyState) ? legacyState : (legacyState.apps || []);
@@ -168,7 +169,7 @@ async function migrateLegacy(admin) {
   for (const ra of incoming) if (ra && ra.url && !admin.apps.some(a => a.url === ra.url)) { delete ra._running; admin.apps.push(ra); n++; }
   for (const s of (legacyState.subs || [])) if (s && s.endpoint && !admin.subs.some(x => x.endpoint === s.endpoint)) admin.subs.push(s);
   if (n || (legacyState.subs || []).length) { touch(admin); console.log(`Migration : ${n} application(s) rattachée(s) au compte administrateur`); }
-  if (REMOTE) { await flush(); if (!dirty.has(admin.id)) { try { await remoteCall('PUT', 'key=state', { value: { migrated: true, at: Date.now() } }); } catch {} } }
+  legacyMigrated = !!REMOTE;
   legacyState = null;
 }
 function seedFromEnv(admin) { // APPS="https://a.exemple.com, https://b.exemple.com" -> compte administrateur
@@ -581,6 +582,7 @@ server.listen(PORT, () => console.log(`Réveilleur actif sur le port ${PORT}`));
   await migrateLegacy(admin);
   seedFromEnv(admin);
   await flush();
+  if (legacyMigrated && !dirty.size) { try { await remoteCall('PUT', 'key=state', { value: { migrated: true, at: Date.now() } }); console.log('Ancien état marqué comme migré'); } catch (e) { console.error('Marquage migration :', e.message); } }
   ready = true;
   console.log(`Prêt : ${users.size} compte(s), ${totalApps()} application(s)`);
   setTimeout(() => tick().catch(() => {}), 500);
